@@ -19,11 +19,12 @@ ceiling = {fog: helpers.make_surfs_and_rects(False, fog) for fog in (True, False
 floor = {fog: helpers.make_surfs_and_rects(True, fog) for fog in (True, False)}
 
 # Process the map and create player object
-map, player_pos = helpers.process_map(config.raw_map)
+map, player_pos, sprites = helpers.process_map(config.raw_map)
 px, py = player_pos
 px += 0.5; py += 0.5                #put the player in the middle of the tile
-wall_textures = textures.load_textures()  # creates assets/wall_*.png the first time
-player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures)
+wall_textures = textures.load_textures()    # creates assets/wall_*.png the first time
+sprite_images = textures.load_sprites()     # creates assets/sprite_*.png the first time
+player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures, sprites, sprite_images)
 
 
 # Mouse look: when locked, the cursor is hidden and kept inside the window,

@@ -55,6 +55,10 @@ def draw_minimap(screen, player):
             1                       # thickness
         )
 
+    # Sprites (barrels) as small yellow-brown dots
+    for sx, sy, _ in player.sprites:
+        pygame.draw.circle(screen, (230, 170, 60), (sx * TILE, sy * TILE), 2)
+
     pygame.draw.circle(screen, (255, 0, 0), (px, py), 3)
 
     # minimap label, centred 5 pixels below the minimap

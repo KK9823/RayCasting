@@ -10,12 +10,21 @@ import helpers
 class Player:
     # textures: {wall type: list of texture columns} from textures.load_textures()
     # Walls with no texture (or if textures is None) are drawn as plain grey
-    def __init__(self, x, y, screen, map, angle=0, fov=math.pi/3, rays=600, textures=None):
+    # sprites: list of (x, y, name) from helpers.process_map()
+    # sprite_images: {name: list of image columns} from textures.load_sprites()
+    def __init__(self, x, y, screen, map, angle=0, fov=math.pi/3, rays=600, textures=None,
+                 sprites=None, sprite_images=None):
         self.x = x
         self.y = y
         self.screen = screen
         self.map = map
         self.textures = textures or {}
+        self.sprites = sprites or []
+        self.sprite_images = sprite_images or {}
+        # For each sprite image, which columns have nothing in them (fully transparent),
+        # so drawing can skip them
+        self.sprite_empty_cols = {name: [col.get_bounding_rect().width == 0 for col in cols]
+                                  for name, cols in self.sprite_images.items()}
         self.angle = angle
         self.fov = fov
         # More rays than screen columns can't be drawn (slices would be 0 pixels wide), so cap it
@@ -24,8 +33,10 @@ class Player:
         self.speed = 1.8        # tiles per second (doubled while sprinting)
         self.camera_sens = 1.2  # radians per second
         self.radius = 0.2       # how close (in tiles) the player can get to a wall
+        self.sprite_radius = 0.25   # sprites (barrels) are solid circles this big
         self.wall_width = config.width/rays
         self.hits = []          # where each ray hit a wall this frame (x, y), reused by the minimap
+        self.zbuffer = []       # distance to the wall in each slice this frame, so sprites can hide behind walls
 
         # The ray offsets from the view direction never change, so work them out once.
         # Rays are spaced evenly across a flat screen (not evenly by angle), which keeps
@@ -51,10 +62,10 @@ class Player:
             new_x = self.x + speed * math.cos(angle)
             new_y = self.y - speed * math.sin(angle)
 
-            # Only move the player if the new position in any direction is NOT a wall
-            if not helpers.collides(new_x, self.y, self.map, self.radius):
+            # Only move the player if the new position in any direction is NOT blocked
+            if not self.blocked(new_x, self.y):
                 self.x = new_x
-            if not helpers.collides(self.x, new_y, self.map, self.radius):
+            if not self.blocked(self.x, new_y):
                 self.y = new_y
 
         # Camera movements (both arrows held cancel out)
@@ -65,6 +76,16 @@ class Player:
         # Not multiplied by dt: the mouse movement already is the amount to turn
         self.angle -= mouse_dx * config.mouse_sens
 
+    # True if the player can't stand at (x, y): inside a wall, or touching a sprite
+    def blocked(self, x, y):
+        if helpers.collides(x, y, self.map, self.radius):
+            return True
+        min_dist = self.radius + self.sprite_radius
+        for sx, sy, _ in self.sprites:
+            if (x - sx) ** 2 + (y - sy) ** 2 < min_dist ** 2:
+                return True
+        return False
+
     def make_rays(self):
         return [self.angle + offset for offset in self.ray_offsets]
 
@@ -73,6 +94,7 @@ class Player:
         prev_side = None
         prev_tile = None
         self.hits = []
+        self.zbuffer = []
 
         for i, ray in enumerate(lst):
             d, hx, hy, side, tile_x, tile_y = helpers.calc_dist(self.x, self.y, ray, self.map)
@@ -84,9 +106,12 @@ class Player:
             slice_w = x1 - x0
 
             # Fisheye correction (debug key 4 turns it off to show the fisheye effect)
+            # The depth buffer always keeps the corrected distance (straight ahead of the camera),
+            # since that's what sprites are compared against
+            perp_d = d * math.cos(ray - self.angle)
+            self.zbuffer.append(perp_d)
             if debug.flags["fisheye_fix"]:
-                angle_diff = ray - self.angle
-                d *= math.cos(angle_diff)
+                d = perp_d
 
             # Compute wall height (full_h can be taller than the screen when close to a wall)
             full_h = helpers.calc_height(d)
@@ -159,24 +184,86 @@ class Player:
         if (side == 0 and math.cos(ray) < 0) or (side == 1 and math.sin(ray) < 0):
             wall_x = 1 - wall_x
         tex_x = min(int(wall_x * tex_size), tex_size - 1)
+        self.blit_column(columns[tex_x], full_h, x0, slice_w)
 
-        # When the wall is taller than the screen, only part of the texture is visible.
-        # Work out which texture rows are on screen and scale just those, instead of
+    # Draws one image column stretched to full_h pixels tall, centred on the horizon, at x0.
+    # Used for both walls and sprites (a sprite image covers floor to ceiling, like a wall).
+    # fog: for sprites, the fog factor to apply to the column's own pixels before drawing
+    # (walls apply fog to the screen afterwards instead, which would tint a sprite's transparent parts)
+    def blit_column(self, column, full_h, x0, slice_w, fog=None):
+        tex_size = column.get_height()
+
+        # When the column is taller than the screen, only part of it is visible.
+        # Work out which image rows are on screen and scale just those, instead of
         # scaling the whole column to thousands of pixels.
-        wall_top = (config.height - full_h) / 2     # can be negative (above the screen)
+        col_top = (config.height - full_h) / 2      # can be negative (above the screen)
         px_per_row = full_h / tex_size
-        row0 = max(0, math.floor(-wall_top / px_per_row))
-        row1 = min(tex_size, math.ceil((config.height - wall_top) / px_per_row))
+        row0 = max(0, math.floor(-col_top / px_per_row))
+        row1 = min(tex_size, math.ceil((config.height - col_top) / px_per_row))
         if row1 <= row0:
             return
 
-        part = columns[tex_x].subsurface((0, row0, 1, row1 - row0))
+        part = column.subsurface((0, row0, 1, row1 - row0))
         part_h = round((row1 - row0) * px_per_row)
-        y = math.floor(wall_top + row0 * px_per_row)
-        if part_h > 0:
-            self.screen.blit(pygame.transform.scale(part, (slice_w, part_h)), (x0, y))
+        y = math.floor(col_top + row0 * px_per_row)
+        if part_h <= 0:
+            return
+        scaled = pygame.transform.scale(part, (slice_w, part_h))
+        if fog is not None and fog < 1:
+            # Same mix as the walls: colour * fog + fog colour * (1 - fog).
+            # The RGB blend modes leave the transparency alone.
+            m = int(255 * fog)
+            scaled.fill((m, m, m), special_flags=pygame.BLEND_RGB_MULT)
+            scaled.fill(tuple(int(c * (1 - fog)) for c in config.fog_color), special_flags=pygame.BLEND_RGB_ADD)
+        self.screen.blit(scaled, (x0, y))
+
+    # Draws every sprite as a flat image facing the camera ("billboard"), furthest first,
+    # skipping the slices where a wall is closer than the sprite
+    def draw_sprites(self):
+        cos_a, sin_a = math.cos(self.angle), math.sin(self.angle)
+
+        # Furthest first, so nearer sprites are drawn over farther ones
+        order = sorted(self.sprites, key=lambda s: (s[0] - self.x) ** 2 + (s[1] - self.y) ** 2, reverse=True)
+        for sx, sy, name in order:
+            columns = self.sprite_images.get(name)
+            if not columns:
+                continue
+            empty = self.sprite_empty_cols[name]
+            tex_size = len(columns)
+
+            # Sprite position relative to the camera:
+            # depth = how far in front, lateral = how far to the right (y goes down the map)
+            dx, dy = sx - self.x, sy - self.y
+            depth = dx * cos_a - dy * sin_a
+            if depth < 0.05:
+                continue    # behind the camera (or right on top of it)
+            lateral = dx * sin_a + dy * cos_a
+
+            # Same projection as the walls: centre of the screen + sideways offset scaled by distance
+            screen_x = config.width / 2 + lateral / depth * helpers.WALL_SCALE
+            # Size like a wall 1 tile away at this distance (with the fisheye correction off,
+            # use the straight-line distance, like the walls do then)
+            size_dist = depth if debug.flags["fisheye_fix"] else math.hypot(dx, dy)
+            size = helpers.WALL_SCALE / size_dist
+            left = screen_x - size / 2
+            f = helpers.fog_factor(depth) if debug.flags["fog"] else 1.0
+
+            # The slices whose centres fall inside the sprite
+            i0 = max(0, math.ceil(left / self.wall_width - 0.5))
+            i1 = min(self.rays - 1, math.floor((left + size) / self.wall_width - 0.5))
+            for i in range(i0, i1 + 1):
+                if depth >= self.zbuffer[i]:
+                    continue    # a wall is in front of the sprite here
+                centre = (i + 0.5) * self.wall_width
+                tex_x = min(int((centre - left) / size * tex_size), tex_size - 1)
+                if empty[tex_x]:
+                    continue
+                x0 = int(i * self.wall_width)
+                x1 = int((i + 1) * self.wall_width)
+                self.blit_column(columns[tex_x], int(size), x0, x1 - x0, fog=f)
 
     def update(self, dt, mouse_dx=0):
         self.angle %= 2 * math.pi
         self.move(dt, mouse_dx)
         self.draw_walls()
+        self.draw_sprites()

@@ -1,6 +1,7 @@
-# Wall textures
+# Wall textures and sprite images
 #
-# Each wall type in the map (the digits 1-9) uses the image assets/wall_<digit>.png.
+# Each wall type in the map (the digits 1-9) uses the image assets/wall_<digit>.png,
+# and each sprite (e.g. "B" = barrel) uses assets/sprite_<name>.png.
 # If an image doesn't exist yet, a simple one is drawn in code and saved there on startup,
 # so you can open the PNG and replace it with your own art (it won't be overwritten).
 
@@ -74,6 +75,36 @@ def _make_wood(rng):
 _GENERATORS = {1: _make_brick, 2: _make_stone, 3: _make_wood}
 
 
+# Sprite images are TEX_SIZE x TEX_SIZE too: the whole image stands for a 1x1 tile
+# (floor to ceiling), so the barrel is drawn in the bottom middle with a transparent background
+def _make_barrel(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE), pygame.SRCALPHA)   # starts fully transparent
+    left, right = 16, 48        # 32 pixels wide = half a tile
+    top, bottom = 20, 64        # about two thirds of a tile tall, standing on the floor
+    width = right - left
+    for px in range(left, right):
+        # Shade across the width so it looks round: brightest a little left of centre
+        t = (px - left + 0.5) / width               # 0..1 across the barrel
+        roundness = 1 - abs(t - 0.4) * 1.4
+        # Cut the corners so the top and bottom look curved
+        edge = abs(t - 0.5) * 2                     # 0 in the middle, 1 at the sides
+        inset = int(3 * edge ** 4)
+        stave = (px - left) % 8 == 0                # dark line between the wooden planks
+        for py in range(top + inset, bottom - inset):
+            if py in range(top + 6, top + 10) or py in range(bottom - 11, bottom - 7):
+                base = (140, 140, 150)              # metal hoops
+            elif stave:
+                base = (70, 45, 25)
+            else:
+                base = (150, 95, 50)                # wood
+            color = tuple(max(0, min(255, int(c * (0.55 + 0.6 * roundness)))) for c in _noisy(base, rng, 6))
+            surf.set_at((px, py), color + (255,))
+    return surf
+
+
+_SPRITE_GENERATORS = {"barrel": _make_barrel}
+
+
 # Makes sure every default texture exists in assets/, then loads all wall textures.
 # Returns {wall type: list of 1-pixel-wide column surfaces}. Must be called after pygame.init().
 def load_textures():
@@ -98,3 +129,22 @@ def load_textures():
         # Cut the image into columns once, so drawing a wall slice doesn't have to
         textures[wall_type] = [image.subsurface((x, 0, 1, TEX_SIZE)) for x in range(TEX_SIZE)]
     return textures
+
+
+# Same idea for sprites: makes sure assets/sprite_<name>.png exists, then loads it.
+# Returns {name: list of 1-pixel-wide column surfaces}, keeping the transparency.
+def load_sprites():
+    os.makedirs(ASSETS_DIR, exist_ok=True)
+    sprites = {}
+    for name, make in _SPRITE_GENERATORS.items():
+        path = os.path.join(ASSETS_DIR, f"sprite_{name}.png")
+        if not os.path.exists(path):
+            pygame.image.save(make(random.Random(name)), path)
+
+        image = pygame.image.load(path)
+        if image.get_size() != (TEX_SIZE, TEX_SIZE):
+            image = pygame.transform.scale(image, (TEX_SIZE, TEX_SIZE))
+        if pygame.display.get_surface() is not None:
+            image = image.convert_alpha()   # like convert(), but keeps the transparent background
+        sprites[name] = [image.subsurface((x, 0, 1, TEX_SIZE)) for x in range(TEX_SIZE)]
+    return sprites

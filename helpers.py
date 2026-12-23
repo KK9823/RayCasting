@@ -76,10 +76,17 @@ def make_outlined_text(text, font):
     return surf
 
 
-# Process the raw map into a format we can use, also returns the player position
+# Letters in the map that place a sprite, and which sprite image they use
+SPRITE_LETTERS = {"B": "barrel"}
+
+
+# Process the raw map into a format we can use
 # 0 = empty, 1-9 = a wall, where the digit is the wall type (which texture it uses)
+# Returns the map, the player's start tile, and a list of sprites as (x, y, name),
+# placed in the middle of their tile (sprite tiles are empty floor in the map itself)
 def process_map(raw_map):
     res = []
+    sprites = []
     px = py = 0
     for ri, row in enumerate(raw_map):
         r = []
@@ -92,8 +99,11 @@ def process_map(raw_map):
                 r.append(0)
                 px = ci
                 py = ri
+            elif val in SPRITE_LETTERS:
+                r.append(0)
+                sprites.append((ci + 0.5, ri + 0.5, SPRITE_LETTERS[val]))
         res.append(r)
-    return res, (px, py)
+    return res, (px, py), sprites
 
 
 # Takes the start position (x,y) of a ray and the direction it will go
