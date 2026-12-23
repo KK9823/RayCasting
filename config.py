@@ -11,6 +11,13 @@ rays = 600
 
 framerate = 60
 
+# brightness of east/west facing walls compared to north/south ones (1 = no difference)
+# makes corners easier to see
+side_shade = 0.75
+
+# mouse look: radians turned per pixel of mouse movement
+mouse_sens = 0.003
+
 # Map
 raw_map = [
     "111111111111111111111111111111111111",

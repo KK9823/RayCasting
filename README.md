@@ -3,7 +3,8 @@ Uses Pygame for rendering.
 
 Controls:
 - WASD - movement
-- left and right arrow keys - move camera
+- mouse or left and right arrow keys - move camera
+- Esc - free the mouse cursor (click in the window to lock it again)
 - left shift - sprint
 
 Run Instructions:
@@ -28,3 +29,5 @@ Features
 - Wall Edge Highlights
 - Minimap
 - Floor and Ceiling
+- Mouse Look
+- Side Shading (east/west walls are darker, set by side_shade in config.py)

@@ -23,6 +23,17 @@ px += 0.5; py += 0.5                #put the player in the middle of the tile
 player = Player(px, py, screen, map, 0, config.fov, config.rays)
 
 
+# Mouse look: when locked, the cursor is hidden and kept inside the window,
+# and pygame reports how far the mouse moved each frame
+def set_mouse_locked(locked):
+    pygame.mouse.set_visible(not locked)
+    pygame.event.set_grab(locked)
+    pygame.mouse.get_rel()  # throw away any movement from before the change, so the camera doesn't jump
+    return locked
+
+
+mouse_locked = set_mouse_locked(True)
+
 dt = 0
 while True:
     # "empty" the screen at the start of every frame
@@ -33,12 +44,23 @@ while True:
             pygame.quit()
             exit()
 
+        # Esc frees the mouse, clicking in the window locks it again
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            mouse_locked = set_mouse_locked(False)
+        elif event.type == pygame.MOUSEBUTTONDOWN and not mouse_locked:
+            mouse_locked = set_mouse_locked(True)
+        # Also free the mouse when switching to another window (e.g. alt-tab)
+        elif event.type == pygame.WINDOWFOCUSLOST:
+            mouse_locked = set_mouse_locked(False)
+
+    mouse_dx = pygame.mouse.get_rel()[0] if mouse_locked else 0
+
     # Draw ceiling and floor
     helpers.draw_surfs_and_rects(screen, ceiling)
     helpers.draw_surfs_and_rects(screen, floor)
 
     # Call update method on player and draw the minimap
-    player.update(dt)
+    player.update(dt, mouse_dx)
     minimap.draw_minimap(screen, player)
 
     pygame.display.update()

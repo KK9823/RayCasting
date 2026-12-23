@@ -28,7 +28,8 @@ class Player:
         self.ray_offsets = [math.atan(half_width * (1 - 2 * i / rays)) for i in range(rays)]
 
     # dt is the time since the last frame in seconds, so movement speed doesn't depend on framerate
-    def move(self, dt):
+    # mouse_dx is how many pixels the mouse moved sideways since the last frame
+    def move(self, dt, mouse_dx=0):
         keys = pygame.key.get_pressed()
 
         # +1 / -1 / 0 for each axis, opposite keys cancel out
@@ -51,6 +52,10 @@ class Player:
         # Camera movements (both arrows held cancel out)
         turn = keys[pygame.K_LEFT] - keys[pygame.K_RIGHT]
         self.angle += turn * self.camera_sens * dt
+
+        # Mouse look (moving the mouse right turns right, like the right arrow)
+        # Not multiplied by dt: the mouse movement already is the amount to turn
+        self.angle -= mouse_dx * config.mouse_sens
 
     def make_rays(self):
         return [self.angle + offset for offset in self.ray_offsets]
@@ -80,6 +85,9 @@ class Player:
 
             # Distance shading
             brightness = 255 * math.exp(-d * 0.15)
+            # Side shading: walls hit on an x-face (east/west) are a bit darker
+            if side == 0:
+                brightness *= config.side_shade
             brightness = max(0, min(255, brightness))
 
             # Draw the rectangle
@@ -133,7 +141,7 @@ class Player:
             prev_side = side
             prev_tile = (tile_x, tile_y)
 
-    def update(self, dt):
+    def update(self, dt, mouse_dx=0):
         self.angle %= 2 * math.pi
-        self.move(dt)
+        self.move(dt, mouse_dx)
         self.draw_walls()
