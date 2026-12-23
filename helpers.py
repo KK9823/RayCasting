@@ -9,28 +9,31 @@ import config
 # Called only once at the start, the surfaces and rectangles are reused every frame
 # Pass in True to make floor, False for ceiling
 def make_surfs_and_rects(reverse=False):
-    fade_rate = 1.5
-    shrink = 0.995
+    max_brightness = 200
+    shrink = 0.95       # each band is this much thinner than the previous one (closer to the horizon)
+    horizon = config.height / 2
 
     res = []
-    h = config.height/40
-    cur = 0
-    while True:
-        surf = pygame.Surface((config.width,h))
-        v = max(0, 200-cur*fade_rate)
-        surf.fill((v, v, v))
+    h = config.height / 40  # height of the first (closest) band, kept as a float so shrink works
+    cur = 0.0
+    while cur < horizon:
+        # Use whole pixel edges so bands never leave gaps or overlap
+        top = round(cur)
+        bottom = min(round(cur + h), round(horizon))
+        if bottom > top:
+            surf = pygame.Surface((config.width, bottom - top))
+            # Fade linearly from max_brightness at the screen edge to black at the horizon
+            v = int(max_brightness * (1 - cur / horizon))
+            surf.fill((v, v, v))
 
-        if not reverse:
-            rect = surf.get_rect(topleft=(0,cur))
-        else:
-            rect = surf.get_rect(bottomleft=(0,config.height-cur))
-        res.append((surf,rect))
+            if not reverse:
+                rect = surf.get_rect(topleft=(0, top))
+            else:
+                rect = surf.get_rect(bottomleft=(0, config.height - top))
+            res.append((surf, rect))
 
         cur += h
-        h = int(h*shrink)
-
-        if h <= 0.1:
-            break
+        h = max(1.0, h * shrink)   # never thinner than one pixel, so the loop always reaches the horizon
 
     return res
 
@@ -101,14 +104,13 @@ def calc_dist(x, y, angle, map):
 
     if side == 0:
         dist = side_dist_x - delta_dist_x
-        hit_x = x + dx * dist
-        hit_y = y + dy * dist
     else:
         dist = side_dist_y - delta_dist_y
-        hit_x = x + dx * dist
-        hit_y = y + dy * dist
+    hit_x = x + dx * dist
+    hit_y = y + dy * dist
 
-    return dist, hit_x, hit_y, side
+    # map_x, map_y is the wall tile that was hit (used to find wall corners)
+    return dist, hit_x, hit_y, side, map_x, map_y
 
 
 # Just a wrapper so that indexes out of range returns a wall
@@ -122,7 +124,8 @@ def get_val(ri,ci, map):
 # Takes the distance a ray goes before it hits a wall
 # Returns the height of the rectangle that should be rendered by that ray
 def calc_height(dist):
-    return 3 * int(config.height/dist)
+    dist = max(dist, 1e-4)  # avoid dividing by zero when right up against a wall
+    return int(3 * config.height / dist)
 
 
 # Takes the player's position on the map and tells whether it is a wall
@@ -131,3 +134,12 @@ def is_wall(x,y, map):
     if ri < 0 or ri >= len(map): return True
     if ci < 0 or ci >= len(map[ri]): return True
     return map[ri][ci] == 1
+
+
+# Treats the player as a square of half-width radius centred on (x, y)
+# Returns True if any corner of that square is inside a wall
+def collides(x, y, map, radius):
+    return (is_wall(x - radius, y - radius, map) or
+            is_wall(x + radius, y - radius, map) or
+            is_wall(x - radius, y + radius, map) or
+            is_wall(x + radius, y + radius, map))

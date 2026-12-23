@@ -23,7 +23,7 @@ def draw_minimap(screen, player):
     # Draw rays
     rays = player.make_rays()
     for ray_angle in rays:
-        dist, hx, hy, side = helpers.calc_dist(player.x, player.y, ray_angle, map)
+        dist, hx, hy, side, _, _ = helpers.calc_dist(player.x, player.y, ray_angle, map)
 
         # Convert hit position to minimap scale
         hx *= TILE
