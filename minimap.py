@@ -1,6 +1,7 @@
 # Minimap drawing functions
 
 import pygame
+import helpers
 
 TILE = 8
 
@@ -10,27 +11,23 @@ _tiles_surf = None
 _label_surf = None
 
 
-# Draws the walls of the map onto a surface once, since the map never changes
-def _make_tiles_surf(map):
+# Draws the walls of the map onto a surface once, since the map never changes.
+# Each wall type is drawn in the average colour of its texture, so the minimap matches
+# the 3D view (and custom textures get a matching colour automatically).
+def _make_tiles_surf(map, textures):
+    colors = {}
+    for wall_type, columns in textures.items():
+        image = columns[0].get_parent()     # the columns are cut from the full texture image
+        colors[wall_type] = pygame.transform.average_color(image)[:3]
+
     surf = pygame.Surface((len(map[0]) * TILE, len(map) * TILE))
     for ri, row in enumerate(map):
         for ci, val in enumerate(row):
-            color = (80, 80, 80) if val != 0 else (10, 10, 10) #grey if a wall, black otherwise
+            if val == 0:
+                color = (10, 10, 10)                    # empty: black
+            else:
+                color = colors.get(val, (80, 80, 80))   # wall: texture colour, grey if no texture
             pygame.draw.rect(surf, color, (ci*TILE, ri*TILE, TILE, TILE))
-    return surf
-
-
-# Renders text with a black outline onto its own (transparent) surface
-def _make_outlined_text(text, font):
-    outline = font.render(text, True, (0, 0, 0))
-    main = font.render(text, True, (255, 255, 255))
-
-    surf = pygame.Surface((main.get_width() + 2, main.get_height() + 2), pygame.SRCALPHA)
-    # Outline: the text shifted 1 pixel in each direction
-    for ox, oy in ((0, 1), (2, 1), (1, 0), (1, 2)):
-        surf.blit(outline, (ox, oy))
-    # Main text in the middle
-    surf.blit(main, (1, 1))
     return surf
 
 
@@ -38,8 +35,8 @@ def _make_outlined_text(text, font):
 def draw_minimap(screen, player):
     global _tiles_surf, _label_surf
     if _tiles_surf is None:
-        _tiles_surf = _make_tiles_surf(player.map)
-        _label_surf = _make_outlined_text("minimap", pygame.font.SysFont(None, 24))
+        _tiles_surf = _make_tiles_surf(player.map, player.textures)
+        _label_surf = helpers.make_outlined_text("minimap", pygame.font.SysFont(None, 24))
 
     # Draw map
     screen.blit(_tiles_surf, (0, 0))

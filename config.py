@@ -18,6 +18,10 @@ side_shade = 0.75
 # mouse look: radians turned per pixel of mouse movement
 mouse_sens = 0.003
 
+# fog: distant walls, floor and ceiling fade into this colour
+fog_color = (90, 100, 115)
+fog_density = 0.15      # higher = thicker fog (things fade out closer to the camera)
+
 # Map
 # " " = empty, "C" = player start, 1-9 = wall types (each uses assets/wall_<digit>.png)
 raw_map = [

@@ -5,10 +5,23 @@ import math
 import config
 
 
+# How much of the original colour is left after fog at distance d: 1 = no fog, 0 = all fog
+def fog_factor(d):
+    return math.exp(-d * config.fog_density)
+
+
+# Mixes a grey brightness (0-255) with the fog colour, f = fog_factor(distance)
+def fog_mix(brightness, f):
+    return tuple(int(brightness * f + c * (1 - f)) for c in config.fog_color)
+
+
 # This function makes the surfaces and rectangles used for the ground and ceiling
 # Called only once at the start, the surfaces and rectangles are reused every frame
 # Pass in True to make floor, False for ceiling
-def make_surfs_and_rects(reverse=False):
+# With fog, each band is coloured by how far away that part of the floor/ceiling is, using the
+# same fog as the walls, so the floor matches the bottom of the walls standing on it.
+# Without fog, they are one flat colour.
+def make_surfs_and_rects(reverse=False, fog=True):
     max_brightness = 200
     shrink = 0.95       # each band is this much thinner than the previous one (closer to the horizon)
     horizon = config.height / 2
@@ -22,9 +35,14 @@ def make_surfs_and_rects(reverse=False):
         bottom = min(round(cur + h), round(horizon))
         if bottom > top:
             surf = pygame.Surface((config.width, bottom - top))
-            # Fade linearly from max_brightness at the screen edge to black at the horizon
-            v = int(max_brightness * (1 - cur / horizon))
-            surf.fill((v, v, v))
+            if fog:
+                # A wall at distance d reaches WALL_SCALE / (2d) pixels below the horizon, so the
+                # floor seen r pixels below the horizon is at distance WALL_SCALE / (2r)
+                r = horizon - (cur + h / 2)     # middle of this band, measured from the horizon
+                dist = WALL_SCALE / (2 * max(r, 0.5))
+                surf.fill(fog_mix(max_brightness, fog_factor(dist)))
+            else:
+                surf.fill((max_brightness,) * 3)
 
             if not reverse:
                 rect = surf.get_rect(topleft=(0, top))
@@ -42,6 +60,20 @@ def make_surfs_and_rects(reverse=False):
 def draw_surfs_and_rects(screen, lst):
     for surf, rect in lst:
         screen.blit(surf, rect)
+
+
+# Renders white text with a black outline onto its own (transparent) surface
+def make_outlined_text(text, font):
+    outline = font.render(text, True, (0, 0, 0))
+    main = font.render(text, True, (255, 255, 255))
+
+    surf = pygame.Surface((main.get_width() + 2, main.get_height() + 2), pygame.SRCALPHA)
+    # Outline: the text shifted 1 pixel in each direction
+    for ox, oy in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        surf.blit(outline, (ox, oy))
+    # Main text in the middle
+    surf.blit(main, (1, 1))
+    return surf
 
 
 # Process the raw map into a format we can use, also returns the player position

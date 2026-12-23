@@ -2,6 +2,7 @@ import pygame
 from sys import exit
 
 import config
+import debug
 from player import Player
 import helpers
 import minimap
@@ -13,9 +14,9 @@ pygame.init()
 screen = pygame.display.set_mode((config.width, config.height))
 clock = pygame.time.Clock()
 
-# Create surfaces and rectangles for floor and ceiling
-ceiling = helpers.make_surfs_and_rects()
-floor = helpers.make_surfs_and_rects(True)
+# Create surfaces and rectangles for floor and ceiling, with and without fog (debug key 5)
+ceiling = {fog: helpers.make_surfs_and_rects(False, fog) for fog in (True, False)}
+floor = {fog: helpers.make_surfs_and_rects(True, fog) for fog in (True, False)}
 
 # Process the map and create player object
 map, player_pos = helpers.process_map(config.raw_map)
@@ -49,6 +50,9 @@ while True:
         # Esc frees the mouse, clicking in the window locks it again
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             mouse_locked = set_mouse_locked(False)
+        # Debug keys: 1-6 toggle effects, H shows the list
+        elif event.type == pygame.KEYDOWN:
+            debug.handle_key(event.key)
         elif event.type == pygame.MOUSEBUTTONDOWN and not mouse_locked:
             mouse_locked = set_mouse_locked(True)
         # Also free the mouse when switching to another window (e.g. alt-tab)
@@ -58,12 +62,16 @@ while True:
     mouse_dx = pygame.mouse.get_rel()[0] if mouse_locked else 0
 
     # Draw ceiling and floor
-    helpers.draw_surfs_and_rects(screen, ceiling)
-    helpers.draw_surfs_and_rects(screen, floor)
+    helpers.draw_surfs_and_rects(screen, ceiling[debug.flags["fog"]])
+    helpers.draw_surfs_and_rects(screen, floor[debug.flags["fog"]])
 
     # Call update method on player and draw the minimap
     player.update(dt, mouse_dx)
-    minimap.draw_minimap(screen, player)
+    if debug.flags["minimap"]:
+        minimap.draw_minimap(screen, player)
+
+    # FPS counter, and the list of debug keys if H was pressed
+    debug.draw(screen, clock, dt)
 
     pygame.display.update()
 

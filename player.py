@@ -4,6 +4,7 @@ import pygame
 import math
 
 import config
+import debug
 import helpers
 
 class Player:
@@ -82,34 +83,39 @@ class Player:
             x1 = int((i + 1) * self.wall_width)
             slice_w = x1 - x0
 
-            # Fisheye correction
-            angle_diff = ray - self.angle
-            d *= math.cos(angle_diff)
+            # Fisheye correction (debug key 4 turns it off to show the fisheye effect)
+            if debug.flags["fisheye_fix"]:
+                angle_diff = ray - self.angle
+                d *= math.cos(angle_diff)
 
             # Compute wall height (full_h can be taller than the screen when close to a wall)
             full_h = helpers.calc_height(d)
             h = max(0, min(config.height, full_h))
 
-            # Distance shading
-            brightness = 255 * math.exp(-d * 0.15)
             # Side shading: walls hit on an x-face (east/west) are a bit darker
-            if side == 0:
-                brightness *= config.side_shade
-            brightness = max(0, min(255, brightness))
+            shade = config.side_shade if (side == 0 and debug.flags["side_shading"]) else 1.0
+            # Fog: how much of the wall's own colour is left at this distance (1 = all of it)
+            f = helpers.fog_factor(d) if debug.flags["fog"] else 1.0
 
             # Whole-pixel rows: the wall covers rows top .. bottom (inclusive)
             top = (config.height - h) // 2
             bottom = top + h - 1
+            rect = (x0, top, slice_w, h)
 
             columns = self.textures.get(helpers.wall_type(tile_x, tile_y, self.map))
-            if columns:
-                # Textured wall: draw the matching texture column, then darken it
+            if columns and debug.flags["textures"]:
+                # Textured wall: draw the matching texture column, then
+                # colour = texture * (shade * f) + fog colour * (1 - f)
                 self.draw_texture_column(columns, side, ray, hx, hy, full_h, x0, slice_w)
-                self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h),
-                                 special_flags=pygame.BLEND_MULT)
+                if shade * f < 1:
+                    m = int(255 * shade * f)
+                    self.screen.fill((m, m, m), rect, special_flags=pygame.BLEND_MULT)
+                if f < 1:
+                    fog = tuple(int(c * (1 - f)) for c in config.fog_color)
+                    self.screen.fill(fog, rect, special_flags=pygame.BLEND_ADD)
             else:
-                # No texture: plain grey rectangle
-                self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h))
+                # No texture: plain grey rectangle, mixed with the fog colour the same way
+                self.screen.fill(helpers.fog_mix(255 * shade, f), rect)
 
             # It is a corner if this ray hit a different face than the previous one:
             # either the wall orientation changed, or it is the same orientation but a
@@ -123,38 +129,21 @@ class Player:
                 elif side == 1 and tile_y != prev_tile[1]:   # horizontal walls lie along y = tile_y
                     is_corner = True
 
-            # If it is a corner, draw a black line instead (black rectangle slice)
-            if is_corner:
-                pygame.draw.line(
-                    self.screen,
-                    (0,0,0),
-                    (x0, top),
-                    (x0, bottom),
-                    1
-                )
-
-            # else, draw black strips on top and bottom (as borders)
-            else:
-                # Top strip
-                pygame.draw.line(
-                    self.screen,
-                    (0, 0, 0),
-                    (x0, top),
-                    (x1 - 1, top),
-                    1
-                )
-
-                # Bottom strip
-                pygame.draw.line(
-                    self.screen,
-                    (0, 0, 0),
-                    (x0, bottom),
-                    (x1 - 1, bottom),
-                    1
-                )
+            # Black edge lines (debug key 3 turns them off)
+            if debug.flags["edge_lines"]:
+                self.draw_edge_lines(is_corner, x0, x1, top, bottom)
 
             prev_side = side
             prev_tile = (tile_x, tile_y)
+
+    # At a corner, draws a black vertical line down the slice;
+    # otherwise draws black strips along the top and bottom of the slice (as borders)
+    def draw_edge_lines(self, is_corner, x0, x1, top, bottom):
+        if is_corner:
+            pygame.draw.line(self.screen, (0, 0, 0), (x0, top), (x0, bottom), 1)
+        else:
+            pygame.draw.line(self.screen, (0, 0, 0), (x0, top), (x1 - 1, top), 1)          # top strip
+            pygame.draw.line(self.screen, (0, 0, 0), (x0, bottom), (x1 - 1, bottom), 1)    # bottom strip
 
     # Draws one slice of a textured wall: the texture column at the point the ray hit,
     # stretched to the wall's full height (full_h) and placed at x0
