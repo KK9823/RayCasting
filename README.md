@@ -12,6 +12,7 @@ Run Instructions:
 
 Demo
 
+*Video is a bit outdated but it still gives the general idea*
 https://github.com/user-attachments/assets/9c9240f4-0688-46b5-b3ac-589f0445ee83
 
 
