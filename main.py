@@ -5,6 +5,7 @@ import config
 from player import Player
 import helpers
 import minimap
+import textures
 
 pygame.init()
 
@@ -20,7 +21,8 @@ floor = helpers.make_surfs_and_rects(True)
 map, player_pos = helpers.process_map(config.raw_map)
 px, py = player_pos
 px += 0.5; py += 0.5                #put the player in the middle of the tile
-player = Player(px, py, screen, map, 0, config.fov, config.rays)
+wall_textures = textures.load_textures()  # creates assets/wall_*.png the first time
+player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures)
 
 
 # Mouse look: when locked, the cursor is hidden and kept inside the window,

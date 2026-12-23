@@ -15,7 +15,7 @@ def _make_tiles_surf(map):
     surf = pygame.Surface((len(map[0]) * TILE, len(map) * TILE))
     for ri, row in enumerate(map):
         for ci, val in enumerate(row):
-            color = (80, 80, 80) if val == 1 else (10, 10, 10) #grey if a wall, black otherwise
+            color = (80, 80, 80) if val != 0 else (10, 10, 10) #grey if a wall, black otherwise
             pygame.draw.rect(surf, color, (ci*TILE, ri*TILE, TILE, TILE))
     return surf
 

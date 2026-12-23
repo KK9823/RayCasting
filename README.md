@@ -31,3 +31,9 @@ Features
 - Floor and Ceiling
 - Mouse Look
 - Side Shading (east/west walls are darker, set by side_shade in config.py)
+- Wall Textures
+
+
+Wall Textures
+
+Each wall in the map in config.py is a digit from 1 to 9, which says which texture it uses: 1 = brick, 2 = stone, 3 = wood. Each wall type uses the image assets/wall_<digit>.png. The first time you run the game, the default textures are drawn in code and saved there. To use your own art, replace one of those PNGs, or add a new one (e.g. assets/wall_4.png) and use that digit in the map. Images are scaled to 64x64. Wall types with no image are drawn in plain grey.

@@ -45,6 +45,7 @@ def draw_surfs_and_rects(screen, lst):
 
 
 # Process the raw map into a format we can use, also returns the player position
+# 0 = empty, 1-9 = a wall, where the digit is the wall type (which texture it uses)
 def process_map(raw_map):
     res = []
     px = py = 0
@@ -53,8 +54,8 @@ def process_map(raw_map):
         for ci, val in enumerate(row):
             if val == " ":
                 r.append(0)
-            elif val == "1":
-                r.append(1)
+            elif val in "123456789":
+                r.append(int(val))
             elif val == "C":
                 r.append(0)
                 px = ci
@@ -113,11 +114,18 @@ def calc_dist(x, y, angle, map):
     return dist, hit_x, hit_y, side, map_x, map_y
 
 
+# How many pixels tall a wall 1 tile high looks at a distance of 1 tile.
+# Worked out once at startup from the field of view: the screen's half-width covers
+# tan(fov/2) tiles at distance 1, so this makes walls exactly as tall as they are wide
+# (square tiles, so square textures aren't stretched) for any fov or screen size.
+WALL_SCALE = (config.width / 2) / math.tan(config.fov / 2)
+
+
 # Takes the distance a ray goes before it hits a wall
 # Returns the height of the rectangle that should be rendered by that ray
 def calc_height(dist):
     dist = max(dist, 1e-4)  # avoid dividing by zero when right up against a wall
-    return int(3 * config.height / dist)
+    return int(WALL_SCALE / dist)
 
 
 # Takes a position (x, y) on the map and tells whether it is a wall
@@ -126,7 +134,13 @@ def is_wall(x,y, map):
     ri = int(y); ci = int(x)
     if ri < 0 or ri >= len(map): return True
     if ci < 0 or ci >= len(map[ri]): return True
-    return map[ri][ci] == 1
+    return map[ri][ci] != 0
+
+
+# Returns the wall type (1-9) at a tile, or 1 for anything outside the map
+def wall_type(ci, ri, map):
+    if ri < 0 or ri >= len(map) or ci < 0 or ci >= len(map[ri]): return 1
+    return map[ri][ci]
 
 
 # Treats the player as a square of half-width radius centred on (x, y)

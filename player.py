@@ -7,11 +7,14 @@ import config
 import helpers
 
 class Player:
-    def __init__(self, x, y, screen, map, angle=0, fov=math.pi/3, rays=600):
+    # textures: {wall type: list of texture columns} from textures.load_textures()
+    # Walls with no texture (or if textures is None) are drawn as plain grey
+    def __init__(self, x, y, screen, map, angle=0, fov=math.pi/3, rays=600, textures=None):
         self.x = x
         self.y = y
         self.screen = screen
         self.map = map
+        self.textures = textures or {}
         self.angle = angle
         self.fov = fov
         # More rays than screen columns can't be drawn (slices would be 0 pixels wide), so cap it
@@ -83,9 +86,9 @@ class Player:
             angle_diff = ray - self.angle
             d *= math.cos(angle_diff)
 
-            # Compute wall height
-            h = helpers.calc_height(d)
-            h = max(0, min(config.height, h))
+            # Compute wall height (full_h can be taller than the screen when close to a wall)
+            full_h = helpers.calc_height(d)
+            h = max(0, min(config.height, full_h))
 
             # Distance shading
             brightness = 255 * math.exp(-d * 0.15)
@@ -94,11 +97,19 @@ class Player:
                 brightness *= config.side_shade
             brightness = max(0, min(255, brightness))
 
-            # Draw the rectangle
             # Whole-pixel rows: the wall covers rows top .. bottom (inclusive)
             top = (config.height - h) // 2
             bottom = top + h - 1
-            self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h))
+
+            columns = self.textures.get(helpers.wall_type(tile_x, tile_y, self.map))
+            if columns:
+                # Textured wall: draw the matching texture column, then darken it
+                self.draw_texture_column(columns, side, ray, hx, hy, full_h, x0, slice_w)
+                self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h),
+                                 special_flags=pygame.BLEND_MULT)
+            else:
+                # No texture: plain grey rectangle
+                self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h))
 
             # It is a corner if this ray hit a different face than the previous one:
             # either the wall orientation changed, or it is the same orientation but a
@@ -144,6 +155,37 @@ class Player:
 
             prev_side = side
             prev_tile = (tile_x, tile_y)
+
+    # Draws one slice of a textured wall: the texture column at the point the ray hit,
+    # stretched to the wall's full height (full_h) and placed at x0
+    def draw_texture_column(self, columns, side, ray, hx, hy, full_h, x0, slice_w):
+        tex_size = len(columns)
+
+        # Where along the wall the ray hit, from 0 to 1.
+        # East/west faces run along y, north/south faces run along x.
+        wall_x = (hy if side == 0 else hx) % 1
+
+        # Flip on the faces seen "from behind" so textures are never mirrored:
+        # looking west (ray going -x) or looking south (ray going +y, i.e. sin < 0)
+        if (side == 0 and math.cos(ray) < 0) or (side == 1 and math.sin(ray) < 0):
+            wall_x = 1 - wall_x
+        tex_x = min(int(wall_x * tex_size), tex_size - 1)
+
+        # When the wall is taller than the screen, only part of the texture is visible.
+        # Work out which texture rows are on screen and scale just those, instead of
+        # scaling the whole column to thousands of pixels.
+        wall_top = (config.height - full_h) / 2     # can be negative (above the screen)
+        px_per_row = full_h / tex_size
+        row0 = max(0, math.floor(-wall_top / px_per_row))
+        row1 = min(tex_size, math.ceil((config.height - wall_top) / px_per_row))
+        if row1 <= row0:
+            return
+
+        part = columns[tex_x].subsurface((0, row0, 1, row1 - row0))
+        part_h = round((row1 - row0) * px_per_row)
+        y = math.floor(wall_top + row0 * px_per_row)
+        if part_h > 0:
+            self.screen.blit(pygame.transform.scale(part, (slice_w, part_h)), (x0, y))
 
     def update(self, dt, mouse_dx=0):
         self.angle %= 2 * math.pi
