@@ -26,4 +26,3 @@ Features
 - Wall Edge Highlights
 - Minimap
 - Floor and Ceiling
-- 

@@ -15,99 +15,64 @@ class Player:
         self.angle = angle
         self.fov = fov
         self.rays = rays
-        self.speed = 0.03
-        self.camera_sens = 0.02
-        self.radius = 0.2   # how close (in tiles) the player can get to a wall
+        self.speed = 1.8        # tiles per second (doubled while sprinting)
+        self.camera_sens = 1.2  # radians per second
+        self.radius = 0.2       # how close (in tiles) the player can get to a wall
         self.wall_width = config.width/rays
+        self.hits = []          # where each ray hit a wall this frame (x, y), reused by the minimap
 
-    def move(self):
+        # The ray offsets from the view direction never change, so work them out once.
+        # Rays are spaced evenly across a flat screen (not evenly by angle), which keeps
+        # straight walls straight at the edges of the screen.
+        half_width = math.tan(fov / 2)
+        self.ray_offsets = [math.atan(half_width * (1 - 2 * i / rays)) for i in range(rays)]
+
+    # dt is the time since the last frame in seconds, so movement speed doesn't depend on framerate
+    def move(self, dt):
         keys = pygame.key.get_pressed()
 
-        speed = self.speed*2 if keys[pygame.K_LSHIFT] else self.speed
-        angle = 0
+        # +1 / -1 / 0 for each axis, opposite keys cancel out
+        forward = keys[pygame.K_w] - keys[pygame.K_s]
+        strafe = keys[pygame.K_a] - keys[pygame.K_d]    # left is positive (angle + pi/2)
 
-        # Player Movements
-        if keys[pygame.K_w] and keys[pygame.K_s]:
-            if keys[pygame.K_a] and keys[pygame.K_d]:
-                speed = 0
-            elif keys[pygame.K_a]:
-                angle = self.angle + math.pi / 2
-            elif keys[pygame.K_d]:
-                angle = self.angle - math.pi / 2
-            else:
-                speed = 0
+        if forward or strafe:
+            speed = self.speed * (2 if keys[pygame.K_LSHIFT] else 1) * dt
+            angle = self.angle + math.atan2(strafe, forward)
 
-        elif keys[pygame.K_w]:
-            if keys[pygame.K_a] and keys[pygame.K_d]:
-                angle = self.angle
-            elif keys[pygame.K_a]:
-                angle = self.angle + math.pi/4
-            elif keys[pygame.K_d]:
-                angle = self.angle - math.pi/4
-            else:
-                angle = self.angle
+            new_x = self.x + speed * math.cos(angle)
+            new_y = self.y - speed * math.sin(angle)
 
-        elif keys[pygame.K_s]:
-            if keys[pygame.K_a] and keys[pygame.K_d]:
-                angle = self.angle + math.pi
-            elif keys[pygame.K_a]:
-                angle = self.angle + math.pi * 3/4
-            elif keys[pygame.K_d]:
-                angle = self.angle - math.pi * 3/4
-            else:
-                angle = self.angle + math.pi
+            # Only move the player if the new position in any direction is NOT a wall
+            if not helpers.collides(new_x, self.y, self.map, self.radius):
+                self.x = new_x
+            if not helpers.collides(self.x, new_y, self.map, self.radius):
+                self.y = new_y
 
-        else:
-            if keys[pygame.K_a] and keys[pygame.K_d]:
-                speed = 0
-            elif keys[pygame.K_a]:
-                angle = self.angle + math.pi / 2
-            elif keys[pygame.K_d]:
-                angle = self.angle - math.pi / 2
-            else:
-                speed = 0
-
-        new_x = self.x + speed * math.cos(angle)
-        new_y = self.y - speed * math.sin(angle)
-
-        # Only move the player if the new position in any direction is NOT a wall
-        if not helpers.collides(new_x, self.y, self.map, self.radius):
-            self.x = new_x
-        if not helpers.collides(self.x, new_y, self.map, self.radius):
-            self.y = new_y
-
-        # Camera movements
-        if keys[pygame.K_LEFT]:
-            self.angle += self.camera_sens
-        elif keys[pygame.K_RIGHT]:
-            self.angle -= self.camera_sens
+        # Camera movements (both arrows held cancel out)
+        turn = keys[pygame.K_LEFT] - keys[pygame.K_RIGHT]
+        self.angle += turn * self.camera_sens * dt
 
     def make_rays(self):
-        start = self.angle + self.fov/2
-        diff = self.fov / self.rays
-        ray_angles = [0.0] * self.rays
-        for i in range(self.rays):
-            ray_angles[i] = start - i*diff
-
-        return ray_angles
+        return [self.angle + offset for offset in self.ray_offsets]
 
     def draw_walls(self):
         lst = self.make_rays()
         prev_side = None
         prev_tile = None
+        self.hits = []
 
         for i, ray in enumerate(lst):
             d, hx, hy, side, tile_x, tile_y = helpers.calc_dist(self.x, self.y, ray, self.map)
+            self.hits.append((hx, hy))
 
             # Slice edges in whole pixels, so slices never leave gaps when width/rays isn't a whole number
             x0 = int(i * self.wall_width)
             x1 = int((i + 1) * self.wall_width)
             slice_w = x1 - x0
+
             # Fisheye correction
             angle_diff = ray - self.angle
             d *= math.cos(angle_diff)
-
-
 
             # Compute wall height
             h = helpers.calc_height(d)
@@ -118,7 +83,9 @@ class Player:
             brightness = max(0, min(255, brightness))
 
             # Draw the rectangle
+            # Whole-pixel rows: the wall covers rows top .. bottom (inclusive)
             top = (config.height - h) // 2
+            bottom = top + h - 1
             self.screen.fill((brightness, brightness, brightness), (x0, top, slice_w, h))
 
             # It is a corner if this ray hit a different face than the previous one:
@@ -138,8 +105,8 @@ class Player:
                 pygame.draw.line(
                     self.screen,
                     (0,0,0),
-                    (x0, (config.height - h) / 2),
-                    (x0, (config.height + h) / 2),
+                    (x0, top),
+                    (x0, bottom),
                     1
                 )
 
@@ -149,8 +116,8 @@ class Player:
                 pygame.draw.line(
                     self.screen,
                     (0, 0, 0),
-                    (x0, (config.height - h) / 2),
-                    (x1, (config.height - h) / 2),
+                    (x0, top),
+                    (x1 - 1, top),
                     1
                 )
 
@@ -158,15 +125,15 @@ class Player:
                 pygame.draw.line(
                     self.screen,
                     (0, 0, 0),
-                    (x0, (config.height + h) / 2),
-                    (x1, (config.height + h) / 2),
+                    (x0, bottom),
+                    (x1 - 1, bottom),
                     1
                 )
 
             prev_side = side
             prev_tile = (tile_x, tile_y)
 
-    def update(self):
+    def update(self, dt):
         self.angle %= 2 * math.pi
-        self.move()
+        self.move(dt)
         self.draw_walls()

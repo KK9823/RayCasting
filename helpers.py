@@ -99,7 +99,7 @@ def calc_dist(x, y, angle, map):
             map_y += step_y
             side = 1
 
-        if get_val(map_y, map_x, map) == 1:
+        if is_wall(map_x, map_y, map):
             break
 
     if side == 0:
@@ -113,14 +113,6 @@ def calc_dist(x, y, angle, map):
     return dist, hit_x, hit_y, side, map_x, map_y
 
 
-# Just a wrapper so that indexes out of range returns a wall
-def get_val(ri,ci, map):
-    if ri < 0 or ri >= len(map): return 1
-    if ci < 0 or ci >= len(map[ri]): return 1
-    if map[ri][ci] == 1: return 1
-    return 0
-
-
 # Takes the distance a ray goes before it hits a wall
 # Returns the height of the rectangle that should be rendered by that ray
 def calc_height(dist):
@@ -128,7 +120,8 @@ def calc_height(dist):
     return int(3 * config.height / dist)
 
 
-# Takes the player's position on the map and tells whether it is a wall
+# Takes a position (x, y) on the map and tells whether it is a wall
+# Anything outside the map counts as a wall, so rays and the player can never leave it
 def is_wall(x,y, map):
     ri = int(y); ci = int(x)
     if ri < 0 or ri >= len(map): return True

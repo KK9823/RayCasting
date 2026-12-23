@@ -1,6 +1,5 @@
 import pygame
 from sys import exit
-import math
 
 import config
 from player import Player
@@ -24,6 +23,7 @@ px += 0.5; py += 0.5                #put the player in the middle of the tile
 player = Player(px, py, screen, map, 0, config.fov, config.rays)
 
 
+dt = 0
 while True:
     # "empty" the screen at the start of every frame
     screen.fill((0, 0, 0))
@@ -38,8 +38,11 @@ while True:
     helpers.draw_surfs_and_rects(screen, floor)
 
     # Call update method on player and draw the minimap
-    player.update()
+    player.update(dt)
     minimap.draw_minimap(screen, player)
 
     pygame.display.update()
-    clock.tick(config.framerate)
+
+    # Time since last frame in seconds, capped so a long stall (e.g. dragging the window)
+    # doesn't make the player jump a big distance
+    dt = min(clock.tick(config.framerate) / 1000, 0.05)
