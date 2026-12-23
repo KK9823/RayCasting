@@ -14,6 +14,8 @@ class Player:
         self.map = map
         self.angle = angle
         self.fov = fov
+        # More rays than screen columns can't be drawn (slices would be 0 pixels wide), so cap it
+        rays = min(rays, config.width)
         self.rays = rays
         self.speed = 1.8        # tiles per second (doubled while sprinting)
         self.camera_sens = 1.2  # radians per second
@@ -24,8 +26,10 @@ class Player:
         # The ray offsets from the view direction never change, so work them out once.
         # Rays are spaced evenly across a flat screen (not evenly by angle), which keeps
         # straight walls straight at the edges of the screen.
+        # Each ray goes through the centre of its slice (the + 0.5), so the image is centred
+        # on the view direction even with very few rays.
         half_width = math.tan(fov / 2)
-        self.ray_offsets = [math.atan(half_width * (1 - 2 * i / rays)) for i in range(rays)]
+        self.ray_offsets = [math.atan(half_width * (1 - 2 * (i + 0.5) / rays)) for i in range(rays)]
 
     # dt is the time since the last frame in seconds, so movement speed doesn't depend on framerate
     # mouse_dx is how many pixels the mouse moved sideways since the last frame
