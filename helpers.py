@@ -57,9 +57,21 @@ def make_surfs_and_rects(reverse=False, fog=True):
 
 
 # Takes in a list of tuples of surfaces and rectangles and draws them on the screen
-def draw_surfs_and_rects(screen, lst):
+# dy moves them all down by that many pixels (for the head bob)
+def draw_surfs_and_rects(screen, lst, dy=0):
     for surf, rect in lst:
-        screen.blit(surf, rect)
+        screen.blit(surf, rect.move(0, dy))
+
+
+# Draws the ceiling and floor bands, moved down by dy pixels (head bob). Moving them leaves a
+# thin strip uncovered at the top or bottom of the screen, so first fill each half with the
+# colour of its outermost band.
+def draw_floor_ceiling(screen, ceiling, floor, dy=0):
+    horizon = config.height // 2 + dy
+    screen.fill(ceiling[0][0].get_at((0, 0)), (0, 0, config.width, horizon))
+    screen.fill(floor[0][0].get_at((0, 0)), (0, horizon, config.width, config.height - horizon))
+    draw_surfs_and_rects(screen, ceiling, dy)
+    draw_surfs_and_rects(screen, floor, dy)
 
 
 # Renders white text with a black outline onto its own (transparent) surface

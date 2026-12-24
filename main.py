@@ -7,6 +7,7 @@ import doors
 from player import Player
 import helpers
 import minimap
+import sound
 import textures
 
 pygame.init()
@@ -14,6 +15,7 @@ pygame.init()
 # Setting up the screen and clock
 screen = pygame.display.set_mode((config.width, config.height))
 clock = pygame.time.Clock()
+sound.init()    # creates assets/*.wav the first time
 
 # Create surfaces and rectangles for floor and ceiling, with and without fog (debug key 5)
 ceiling = {fog: helpers.make_surfs_and_rects(False, fog) for fog in (True, False)}
@@ -42,9 +44,6 @@ mouse_locked = set_mouse_locked(True)
 
 dt = 0
 while True:
-    # "empty" the screen at the start of every frame
-    screen.fill((0, 0, 0))
-
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             pygame.quit()
@@ -67,13 +66,16 @@ while True:
 
     mouse_dx = pygame.mouse.get_rel()[0] if mouse_locked else 0
 
-    # Draw ceiling and floor
-    helpers.draw_surfs_and_rects(screen, ceiling[debug.flags["fog"]])
-    helpers.draw_surfs_and_rects(screen, floor[debug.flags["fog"]])
+    # Sound starts/stops if it was toggled (debug key 8)
+    sound.update()
 
-    # Doors slide open/closed, then the player moves and draws the view
+    # Doors slide open/closed, then the player moves (which also works out the head bob)
     doors.update(map_doors, dt, player)
-    player.update(dt, mouse_dx)
+    player.move(dt, mouse_dx)
+
+    # Draw ceiling and floor (moved with the head bob), then the walls and sprites
+    helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.bob)
+    player.draw()
     if debug.flags["minimap"]:
         minimap.draw_minimap(screen, player)
 

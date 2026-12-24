@@ -8,6 +8,7 @@
 import math
 import pygame
 import helpers
+import sound
 
 OPEN_TIME = 0.75        # seconds to slide fully open (or closed)
 STAY_OPEN = 3.0         # seconds a door stays open before closing by itself
@@ -46,11 +47,13 @@ class Door:
                 self.timer -= dt
                 if self.timer <= 0 and not self.player_in_doorway(player):
                     self.opening = False
+                    self.play_sound(player)
         else:
             if self.open > 0 and self.player_in_doorway(player):
                 # Never close on the player: open again instead
                 self.opening = True
                 self.timer = STAY_OPEN
+                self.play_sound(player)
             else:
                 self.open = max(0.0, self.open - dt / OPEN_TIME)
 
@@ -67,6 +70,11 @@ class Door:
         else:
             self.opening = True
             self.timer = STAY_OPEN
+        self.play_sound(player)
+
+    # Sliding sound, coming from the door's position
+    def play_sound(self, player):
+        sound.play_at("door", self.x + 0.5, self.y + 0.5, player)
 
 
 # Finds every door in the map. Returns {(tile x, tile y): Door}

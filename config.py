@@ -22,6 +22,13 @@ mouse_sens = 0.003
 fog_color = (90, 100, 115)
 fog_density = 0.15      # higher = thicker fog (things fade out closer to the camera)
 
+# head bob: how far (in pixels) the view moves up and down while walking (more when sprinting)
+head_bob = 6
+
+# sound volumes, 0 to 1
+sound_volume = 0.6      # footsteps, doors, bumps
+ambient_volume = 0.25   # background hum
+
 # Map
 # " " = empty, "C" = player start, 1-9 = wall types (each uses assets/wall_<digit>.png),
 # "B" = barrel, "D" = door (needs walls on both sides of it)

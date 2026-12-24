@@ -6,6 +6,7 @@ import math
 import config
 import debug
 import helpers
+import sound
 
 class Player:
     # textures: {wall type: list of texture columns} from textures.load_textures()
@@ -40,6 +41,14 @@ class Player:
         self.hits = []          # where each ray hit a wall this frame (x, y), reused by the minimap
         self.zbuffer = []       # distance to the wall in each slice this frame, so sprites can hide behind walls
 
+        # Head bob and footsteps
+        self.step_phase = 0.0   # goes up as the player walks; one step every pi
+        self.bob_amount = 0.0   # 0..1, eases in when walking and out when stopping
+        self.bob = 0            # how many pixels the view is moved down this frame
+        self.horizon = config.height / 2    # screen row of the horizon (moves with the bob)
+        self.was_blocked = False            # walked into something last frame (for the bump sound)
+        self.bump_cooldown = 0.0
+
         # The ray offsets from the view direction never change, so work them out once.
         # Rays are spaced evenly across a flat screen (not evenly by angle), which keeps
         # straight walls straight at the edges of the screen.
@@ -51,24 +60,36 @@ class Player:
     # dt is the time since the last frame in seconds, so movement speed doesn't depend on framerate
     # mouse_dx is how many pixels the mouse moved sideways since the last frame
     def move(self, dt, mouse_dx=0):
+        self.angle %= 2 * math.pi
+        self.bump_cooldown = max(0.0, self.bump_cooldown - dt)
         keys = pygame.key.get_pressed()
 
         # +1 / -1 / 0 for each axis, opposite keys cancel out
         forward = keys[pygame.K_w] - keys[pygame.K_s]
         strafe = keys[pygame.K_a] - keys[pygame.K_d]    # left is positive (angle + pi/2)
+        sprinting = keys[pygame.K_LSHIFT]
 
+        moved = 0.0
         if forward or strafe:
-            speed = self.speed * (2 if keys[pygame.K_LSHIFT] else 1) * dt
+            speed = self.speed * (2 if sprinting else 1) * dt
             angle = self.angle + math.atan2(strafe, forward)
 
             new_x = self.x + speed * math.cos(angle)
             new_y = self.y - speed * math.sin(angle)
+            old_x, old_y = self.x, self.y
 
             # Only move the player if the new position in any direction is NOT blocked
             if not self.blocked(new_x, self.y):
                 self.x = new_x
             if not self.blocked(self.x, new_y):
                 self.y = new_y
+
+            moved = math.hypot(self.x - old_x, self.y - old_y)
+            self.check_bump(speed, moved)
+        else:
+            self.was_blocked = False
+
+        self.update_bob(dt, moved, sprinting)
 
         # Camera movements (both arrows held cancel out)
         turn = keys[pygame.K_LEFT] - keys[pygame.K_RIGHT]
@@ -77,6 +98,37 @@ class Player:
         # Mouse look (moving the mouse right turns right, like the right arrow)
         # Not multiplied by dt: the mouse movement already is the amount to turn
         self.angle -= mouse_dx * config.mouse_sens
+
+    # Bump sound when walking straight into something (not when sliding along a wall),
+    # only once per bump and not more than every 0.4 seconds
+    def check_bump(self, speed, moved):
+        blocked = speed > 0 and moved < speed * 0.3
+        if blocked and not self.was_blocked and self.bump_cooldown <= 0:
+            sound.play("bump")
+            self.bump_cooldown = 0.4
+        self.was_blocked = blocked
+
+    # Head bob and footsteps: driven by the distance actually walked, so walking into a wall
+    # doesn't bob, and sprinting bobs faster. The view dips sharply each time a foot lands
+    # (that's when the footstep plays) and rises smoothly in between.
+    def update_bob(self, dt, moved, sprinting):
+        steps_per_tile = 1.2
+        old_step = int(self.step_phase / math.pi)
+        self.step_phase += moved * steps_per_tile * math.pi
+        if int(self.step_phase / math.pi) != old_step:
+            sound.play("step_1" if old_step % 2 == 0 else "step_2", 0.7 if not sprinting else 1.0)
+
+        # Ease the bob in while walking and out (over about a quarter second) when stopped
+        target = (1.5 if sprinting else 1.0) if moved > 0 else 0.0
+        self.bob_amount += (target - self.bob_amount) * min(1.0, dt * 8)
+
+        if debug.flags["head_bob"]:
+            # 0.5 at a footstep (view lowest), -0.5 half way between steps (highest)
+            shape = 0.5 - abs(math.sin(self.step_phase))
+            self.bob = round(shape * config.head_bob * self.bob_amount)
+        else:
+            self.bob = 0
+        self.horizon = config.height / 2 + self.bob
 
     # True if the player can't stand at (x, y): inside a wall, or touching a sprite
     def blocked(self, x, y):
@@ -118,16 +170,18 @@ class Player:
 
             # Compute wall height (full_h can be taller than the screen when close to a wall)
             full_h = helpers.calc_height(d)
-            h = max(0, min(config.height, full_h))
 
             # Side shading: walls hit on an x-face (east/west) are a bit darker
             shade = config.side_shade if (side == 0 and debug.flags["side_shading"]) else 1.0
             # Fog: how much of the wall's own colour is left at this distance (1 = all of it)
             f = helpers.fog_factor(d) if debug.flags["fog"] else 1.0
 
-            # Whole-pixel rows: the wall covers rows top .. bottom (inclusive)
-            top = (config.height - h) // 2
-            bottom = top + h - 1
+            # Whole-pixel rows: the wall covers rows top .. bottom (inclusive), centred on the
+            # horizon (which moves with the head bob), cut off at the edges of the screen
+            wall_top = math.floor(self.horizon - full_h / 2)
+            top = max(0, wall_top)
+            bottom = min(config.height, wall_top + full_h) - 1
+            h = bottom - top + 1
             rect = (x0, top, slice_w, h)
 
             # Which texture: the wall's own, a door's, or the door frame if this wall face
@@ -221,7 +275,7 @@ class Player:
         # When the column is taller than the screen, only part of it is visible.
         # Work out which image rows are on screen and scale just those, instead of
         # scaling the whole column to thousands of pixels.
-        col_top = (config.height - full_h) / 2      # can be negative (above the screen)
+        col_top = self.horizon - full_h / 2         # can be negative (above the screen)
         px_per_row = full_h / tex_size
         row0 = max(0, math.floor(-col_top / px_per_row))
         row1 = min(tex_size, math.ceil((config.height - col_top) / px_per_row))
@@ -287,8 +341,11 @@ class Player:
                 x1 = int((i + 1) * self.wall_width)
                 self.blit_column(columns[tex_x], int(size), x0, x1 - x0, fog=f)
 
-    def update(self, dt, mouse_dx=0):
-        self.angle %= 2 * math.pi
-        self.move(dt, mouse_dx)
+    # Draws the 3D view (walls, then sprites over them)
+    def draw(self):
         self.draw_walls()
         self.draw_sprites()
+
+    def update(self, dt, mouse_dx=0):
+        self.move(dt, mouse_dx)
+        self.draw()

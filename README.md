@@ -5,7 +5,7 @@ Controls:
 - WASD - movement
 - mouse or left and right arrow keys - move camera
 - Esc - free the mouse cursor (click in the window to lock it again)
-- 1-6 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap
+- 1-8 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound
 - H - show/hide the list of debug keys
 - left shift - sprint
 - E - open/close the door in front of you
@@ -40,6 +40,8 @@ Features
 - FPS counter and debug keys to turn each effect on and off
 - Sprites: barrels ("B" in the map) that hide behind walls and block movement
 - Sliding doors ("D" in the map) that close by themselves
+- Head bob while walking (head_bob in config.py)
+- Sounds: footsteps, doors (quieter further away, and from the left or right), bumping into walls, background hum
 
 
 Wall Textures
@@ -55,3 +57,8 @@ A "B" in the map places a barrel in the middle of that tile. Sprites are flat im
 Doors
 
 A "D" in the map is a door; it needs walls on both sides of it. The door is a flat panel through the middle of its tile, so it looks set into the wall. When you look at a door within reach, "(E) Open Door" appears; press E to open it: it slides sideways into the wall next to it, and closes by itself 3 seconds after opening (but never while you are standing in the doorway). Only the closed part of the door is solid, so you can walk right up to it, and slip through as soon as the gap is wide enough. When a ray enters a door tile, it checks where it crosses the tile's middle line: if that point is on the part of the door that has already slid away, the ray carries on through the doorway, otherwise it hits the door. The part of the door that has slid into the wall is never drawn, since you can't see inside a wall. The textures are assets/door.png and assets/door_frame.png (the sides of the doorway).
+
+
+Sounds
+
+The sounds are assets/step_1.wav, step_2.wav, bump.wav, door.wav and ambient.wav. Like the textures, they are made in code the first time the game runs (from sine waves and filtered noise), so you can replace any of them with your own .wav file. Volumes are sound_volume and ambient_volume in config.py. Footsteps are timed with the head bob: a step plays each time the view dips. If the computer has no audio device, the game runs without sound.
