@@ -2,6 +2,7 @@
 #
 # Each wall type in the map (the digits 1-9) uses the image assets/wall_<digit>.png,
 # doors ("D") use assets/door.png and assets/door_frame.png (the sides of the doorway),
+# the floor and ceiling use assets/floor.png and assets/ceiling.png,
 # and each sprite (e.g. "B" = barrel) uses assets/sprite_<name>.png.
 # If an image doesn't exist yet, a simple one is drawn in code and saved there on startup,
 # so you can open the PNG and replace it with your own art (it won't be overwritten).
@@ -101,6 +102,36 @@ def _make_door_frame(rng):
     return surf
 
 
+# Floor: one grey stone slab per map tile, with dark grout along the edges
+def _make_floor(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE))
+    for px in range(TEX_SIZE):
+        for py in range(TEX_SIZE):
+            surf.set_at((px, py), _noisy((125, 125, 120), rng, 9))
+    # Slightly lighter top/left and darker bottom/right edges, so slabs look a little raised
+    pygame.draw.line(surf, (145, 145, 140), (2, 2), (TEX_SIZE - 3, 2), 1)
+    pygame.draw.line(surf, (145, 145, 140), (2, 2), (2, TEX_SIZE - 3), 1)
+    pygame.draw.line(surf, (95, 95, 92), (2, TEX_SIZE - 3), (TEX_SIZE - 3, TEX_SIZE - 3), 1)
+    pygame.draw.line(surf, (95, 95, 92), (TEX_SIZE - 3, 2), (TEX_SIZE - 3, TEX_SIZE - 3), 1)
+    pygame.draw.rect(surf, (60, 60, 58), (0, 0, TEX_SIZE, TEX_SIZE), 2)   # grout (shared with neighbours)
+    return surf
+
+
+# Ceiling: dark wooden boards with a heavier beam along one edge of each tile
+def _make_ceiling(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE))
+    board = 16
+    for y0 in range(0, TEX_SIZE, board):
+        base = _noisy((75, 52, 34), rng, 8)
+        for py in range(y0, y0 + board):
+            for px in range(TEX_SIZE):
+                surf.set_at((px, py), _noisy(base, rng, 4))
+        pygame.draw.line(surf, (40, 27, 18), (0, y0), (TEX_SIZE - 1, y0), 1)   # gap between boards
+    pygame.draw.rect(surf, (52, 35, 22), (0, 0, 6, TEX_SIZE))                   # beam
+    pygame.draw.line(surf, (30, 20, 12), (6, 0), (6, TEX_SIZE - 1), 1)
+    return surf
+
+
 # Texture file for each map value, and the drawing function for its default image.
 # helpers.DOOR is the door itself, helpers.DOOR_FRAME the sides of a doorway.
 _TEXTURE_FILES = {wall_type: f"wall_{wall_type}.png" for wall_type in range(1, 10)}
@@ -164,6 +195,22 @@ def load_textures():
         # Cut the image into columns once, so drawing a wall slice doesn't have to
         textures[wall_type] = [image.subsurface((x, 0, 1, TEX_SIZE)) for x in range(TEX_SIZE)]
     return textures
+
+
+# Floor and ceiling images (assets/floor.png and assets/ceiling.png), made if missing.
+# Returns {"floor": Surface, "ceiling": Surface}, each TEX_SIZE x TEX_SIZE
+def load_floor_ceiling():
+    os.makedirs(ASSETS_DIR, exist_ok=True)
+    images = {}
+    for name, make in (("floor", _make_floor), ("ceiling", _make_ceiling)):
+        path = os.path.join(ASSETS_DIR, name + ".png")
+        if not os.path.exists(path):
+            pygame.image.save(make(random.Random(name)), path)
+        image = pygame.image.load(path)
+        if image.get_size() != (TEX_SIZE, TEX_SIZE):
+            image = pygame.transform.scale(image, (TEX_SIZE, TEX_SIZE))
+        images[name] = image
+    return images
 
 
 # Same idea for sprites: makes sure assets/sprite_<name>.png exists, then loads it.

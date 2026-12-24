@@ -10,6 +10,13 @@ import minimap
 import sound
 import textures
 
+# Textured floor and ceiling need numpy; without it the plain fog bands are used instead
+try:
+    import floorcast
+except ImportError:
+    floorcast = None
+    print("numpy not found: floor and ceiling won't be textured (pip install numpy)")
+
 pygame.init()
 
 # Setting up the screen and clock
@@ -28,6 +35,10 @@ px += 0.5; py += 0.5                #put the player in the middle of the tile
 wall_textures = textures.load_textures()    # creates assets/wall_*.png the first time
 sprite_images = textures.load_sprites()     # creates assets/sprite_*.png the first time
 map_doors = doors.find_doors(map)
+floor_caster = None
+if floorcast:
+    flat = textures.load_floor_ceiling()    # creates assets/floor.png and ceiling.png the first time
+    floor_caster = floorcast.FloorCaster(flat["floor"], flat["ceiling"])
 player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures, sprites, sprite_images, map_doors)
 
 
@@ -73,8 +84,12 @@ while True:
     doors.update(map_doors, dt, player)
     player.move(dt, mouse_dx)
 
-    # Draw ceiling and floor (moved with the head bob), then the walls and sprites
-    helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.bob)
+    # Draw ceiling and floor (moved with the head bob): textured, or plain bands when
+    # textures are off (debug key 1). Then the walls and sprites on top.
+    if floor_caster and debug.flags["textures"]:
+        floor_caster.draw(screen, player)
+    else:
+        helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.bob)
     player.draw()
     if debug.flags["minimap"]:
         minimap.draw_minimap(screen, player)

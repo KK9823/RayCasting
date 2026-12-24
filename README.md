@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/9c9240f4-0688-46b5-b3ac-589f0445ee83
 
 What is Ray Casting?
 
-Ray Casting is a graphics technique that shoots rays (you can see the visualization on the minimap shown by green lines) from a point (the camera position) to render a 3d interface. The interface is rendered using many slices of vertical rectangles. The main idea is, the longer a ray takes to travel until it hits a wall, the shorter the ray's rectangle is on the screen. This is because objects farther away will be seen smaller. The Ceiling and Floor are just visual tricks made by fading rectangles into the fog as they go into the distance (center of the screen). If you want to see a more low-level visualization of the rays/rectangles, go into config.py and reduce the number of rays and you will be able to see each individual slice of rectangle more clearly. (Right now, the ray count is 600).
+Ray Casting is a graphics technique that shoots rays (you can see the visualization on the minimap shown by green lines) from a point (the camera position) to render a 3d interface. The interface is rendered using many slices of vertical rectangles. The main idea is, the longer a ray takes to travel until it hits a wall, the shorter the ray's rectangle is on the screen. This is because objects farther away will be seen smaller. The Ceiling and Floor are textured using "floor casting" (see below); with textures turned off (key 1) they are just visual tricks made by fading rectangles into the fog as they go into the distance (center of the screen). If you want to see a more low-level visualization of the rays/rectangles, go into config.py and reduce the number of rays and you will be able to see each individual slice of rectangle more clearly. (Right now, the ray count is 600).
 
 
 Features
@@ -35,6 +35,7 @@ Features
 - Mouse Look
 - Side Shading (east/west walls are darker, set by side_shade in config.py)
 - Wall Textures
+- Textured floor and ceiling (floor casting with numpy)
 - Fog (colour and thickness set by fog_color and fog_density in config.py)
 - Minimap coloured by wall texture
 - FPS counter and debug keys to turn each effect on and off
@@ -62,3 +63,8 @@ A "D" in the map is a door; it needs walls on both sides of it. The door is a fl
 Sounds
 
 The sounds are assets/step_1.wav, step_2.wav, bump.wav, door.wav and ambient.wav. Like the textures, they are made in code the first time the game runs (from sine waves and filtered noise), so you can replace any of them with your own .wav file. Volumes are sound_volume and ambient_volume in config.py. Footsteps are timed with the head bob: a step plays each time the view dips. If the computer has no audio device, the game runs without sound.
+
+
+Floor and Ceiling Textures
+
+The floor is flat, so no extra rays are needed: a pixel r rows below the horizon always sees the floor at the same distance (WALL_SCALE / 2r tiles, because the camera is half a tile above the floor), and its column gives the direction. Player position + distance x direction is the spot on the floor that pixel sees, and the fractional part of that spot picks the texture pixel (one texture per map tile). The ceiling is the same distance above the horizon, so it reuses all of it. Because this is one calculation per pixel instead of per column, it is done with numpy on the whole screen at once, at half resolution, and the fog is prepared in advance as faded copies of the textures. The textures are assets/floor.png and assets/ceiling.png (64x64, or any power of two). Without numpy, the game uses the plain fading floor and ceiling.
