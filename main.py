@@ -3,6 +3,7 @@ from sys import exit
 
 import config
 import debug
+import doors
 from player import Player
 import helpers
 import minimap
@@ -24,7 +25,8 @@ px, py = player_pos
 px += 0.5; py += 0.5                #put the player in the middle of the tile
 wall_textures = textures.load_textures()    # creates assets/wall_*.png the first time
 sprite_images = textures.load_sprites()     # creates assets/sprite_*.png the first time
-player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures, sprites, sprite_images)
+map_doors = doors.find_doors(map)
+player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures, sprites, sprite_images, map_doors)
 
 
 # Mouse look: when locked, the cursor is hidden and kept inside the window,
@@ -51,6 +53,9 @@ while True:
         # Esc frees the mouse, clicking in the window locks it again
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             mouse_locked = set_mouse_locked(False)
+        # E opens or closes the door in front of the player
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_e:
+            doors.interact(map_doors, player)
         # Debug keys: 1-6 toggle effects, H shows the list
         elif event.type == pygame.KEYDOWN:
             debug.handle_key(event.key)
@@ -66,10 +71,14 @@ while True:
     helpers.draw_surfs_and_rects(screen, ceiling[debug.flags["fog"]])
     helpers.draw_surfs_and_rects(screen, floor[debug.flags["fog"]])
 
-    # Call update method on player and draw the minimap
+    # Doors slide open/closed, then the player moves and draws the view
+    doors.update(map_doors, dt, player)
     player.update(dt, mouse_dx)
     if debug.flags["minimap"]:
         minimap.draw_minimap(screen, player)
+
+    # "(E) Open Door" when looking at a door within reach
+    doors.draw_prompt(screen, map_doors, player)
 
     # FPS counter, and the list of debug keys if H was pressed
     debug.draw(screen, clock, dt)

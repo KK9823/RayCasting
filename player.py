@@ -12,14 +12,16 @@ class Player:
     # Walls with no texture (or if textures is None) are drawn as plain grey
     # sprites: list of (x, y, name) from helpers.process_map()
     # sprite_images: {name: list of image columns} from textures.load_sprites()
+    # doors: {(tile x, tile y): Door} from doors.find_doors()
     def __init__(self, x, y, screen, map, angle=0, fov=math.pi/3, rays=600, textures=None,
-                 sprites=None, sprite_images=None):
+                 sprites=None, sprite_images=None, doors=None):
         self.x = x
         self.y = y
         self.screen = screen
         self.map = map
         self.textures = textures or {}
         self.sprites = sprites or []
+        self.doors = doors or {}
         self.sprite_images = sprite_images or {}
         # For each sprite image, which columns have nothing in them (fully transparent),
         # so drawing can skip them
@@ -78,7 +80,7 @@ class Player:
 
     # True if the player can't stand at (x, y): inside a wall, or touching a sprite
     def blocked(self, x, y):
-        if helpers.collides(x, y, self.map, self.radius):
+        if helpers.collides(x, y, self.map, self.radius, self.doors):
             return True
         min_dist = self.radius + self.sprite_radius
         for sx, sy, _ in self.sprites:
@@ -93,11 +95,12 @@ class Player:
         lst = self.make_rays()
         prev_side = None
         prev_tile = None
+        prev_door = False
         self.hits = []
         self.zbuffer = []
 
         for i, ray in enumerate(lst):
-            d, hx, hy, side, tile_x, tile_y = helpers.calc_dist(self.x, self.y, ray, self.map)
+            d, hx, hy, side, tile_x, tile_y = helpers.calc_dist(self.x, self.y, ray, self.map, self.doors)
             self.hits.append((hx, hy))
 
             # Slice edges in whole pixels, so slices never leave gaps when width/rays isn't a whole number
@@ -127,11 +130,23 @@ class Player:
             bottom = top + h - 1
             rect = (x0, top, slice_w, h)
 
-            columns = self.textures.get(helpers.wall_type(tile_x, tile_y, self.map))
+            # Which texture: the wall's own, a door's, or the door frame if this wall face
+            # is the side of a doorway (the tile in front of the face is a door)
+            door = self.doors.get((tile_x, tile_y))
+            tex_offset = 0.0
+            if door:
+                texture_key = helpers.DOOR
+                tex_offset = door.open      # the door's picture slides along with it
+            elif self.face_tile(side, ray, tile_x, tile_y) in self.doors:
+                texture_key = helpers.DOOR_FRAME
+            else:
+                texture_key = helpers.wall_type(tile_x, tile_y, self.map)
+
+            columns = self.textures.get(texture_key)
             if columns and debug.flags["textures"]:
                 # Textured wall: draw the matching texture column, then
                 # colour = texture * (shade * f) + fog colour * (1 - f)
-                self.draw_texture_column(columns, side, ray, hx, hy, full_h, x0, slice_w)
+                self.draw_texture_column(columns, side, ray, hx, hy, tile_x, tile_y, full_h, x0, slice_w, tex_offset)
                 if shade * f < 1:
                     m = int(255 * shade * f)
                     self.screen.fill((m, m, m), rect, special_flags=pygame.BLEND_MULT)
@@ -145,9 +160,10 @@ class Player:
             # It is a corner if this ray hit a different face than the previous one:
             # either the wall orientation changed, or it is the same orientation but a
             # different wall line (e.g. a wall closer/further away)
+            # Also a corner where a door meets a wall: the door is set back half a tile
             is_corner = False
             if prev_side is not None:
-                if side != prev_side:
+                if side != prev_side or (door is not None) != prev_door:
                     is_corner = True
                 elif side == 0 and tile_x != prev_tile[0]:   # vertical walls lie along x = tile_x
                     is_corner = True
@@ -160,6 +176,13 @@ class Player:
 
             prev_side = side
             prev_tile = (tile_x, tile_y)
+            prev_door = door is not None
+
+    # The tile just in front of the wall face a ray hit (the tile the ray came from)
+    def face_tile(self, side, ray, tile_x, tile_y):
+        if side == 0:
+            return (tile_x - (1 if math.cos(ray) > 0 else -1), tile_y)
+        return (tile_x, tile_y - (1 if math.sin(ray) < 0 else -1))
 
     # At a corner, draws a black vertical line down the slice;
     # otherwise draws black strips along the top and bottom of the slice (as borders)
@@ -172,12 +195,14 @@ class Player:
 
     # Draws one slice of a textured wall: the texture column at the point the ray hit,
     # stretched to the wall's full height (full_h) and placed at x0
-    def draw_texture_column(self, columns, side, ray, hx, hy, full_h, x0, slice_w):
+    # tex_offset: for doors, how far the door has slid open (so the picture moves with it)
+    def draw_texture_column(self, columns, side, ray, hx, hy, tile_x, tile_y, full_h, x0, slice_w, tex_offset=0.0):
         tex_size = len(columns)
 
         # Where along the wall the ray hit, from 0 to 1.
         # East/west faces run along y, north/south faces run along x.
-        wall_x = (hy if side == 0 else hx) % 1
+        wall_x = (hy - tile_y if side == 0 else hx - tile_x) - tex_offset
+        wall_x = max(0.0, min(1.0, wall_x))
 
         # Flip on the faces seen "from behind" so textures are never mirrored:
         # looking west (ray going -x) or looking south (ray going +y, i.e. sin < 0)

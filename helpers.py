@@ -79,9 +79,13 @@ def make_outlined_text(text, font):
 # Letters in the map that place a sprite, and which sprite image they use
 SPRITE_LETTERS = {"B": "barrel"}
 
+# Map value for a door tile ("D" in the map), and the texture key for the sides of a doorway
+DOOR = 10
+DOOR_FRAME = 11
+
 
 # Process the raw map into a format we can use
-# 0 = empty, 1-9 = a wall, where the digit is the wall type (which texture it uses)
+# 0 = empty, 1-9 = a wall, where the digit is the wall type (which texture it uses), DOOR = a door
 # Returns the map, the player's start tile, and a list of sprites as (x, y, name),
 # placed in the middle of their tile (sprite tiles are empty floor in the map itself)
 def process_map(raw_map):
@@ -99,6 +103,8 @@ def process_map(raw_map):
                 r.append(0)
                 px = ci
                 py = ri
+            elif val == "D":
+                r.append(DOOR)
             elif val in SPRITE_LETTERS:
                 r.append(0)
                 sprites.append((ci + 0.5, ri + 0.5, SPRITE_LETTERS[val]))
@@ -106,9 +112,33 @@ def process_map(raw_map):
     return res, (px, py), sprites
 
 
+# Checks whether a ray hits the panel of a door, in the door's tile.
+# The panel runs through the middle of the tile; the part from 0 to door.open has slid
+# into the wall, so only positions door.open .. 1 along the panel are solid.
+# exit_dist is how far along the ray it leaves the tile: the panel must be hit before that.
+# Returns (distance, side) if the panel is hit, otherwise None
+def door_hit(door, x, y, dx, dy, exit_dist):
+    if door.horizontal:
+        if dy == 0: return None
+        t = (door.y + 0.5 - y) / dy         # distance along the ray to the middle line y = tile + 0.5
+        pos = x + dx * t - door.x           # where along the panel it crosses, 0..1
+        side = 1                            # faces north/south, like a horizontal wall face
+    else:
+        if dx == 0: return None
+        t = (door.x + 0.5 - x) / dx
+        pos = y + dy * t - door.y
+        side = 0
+    if t < 0 or t > exit_dist:
+        return None     # crosses the middle line outside this tile
+    if pos < door.open or pos > 1:
+        return None     # goes through the open part of the doorway
+    return t, side
+
+
 # Takes the start position (x,y) of a ray and the direction it will go
 # Returns the distance the ray goes until it hits a wall on the map
-def calc_dist(x, y, angle, map):
+# doors: {(tile x, tile y): Door} from doors.find_doors(); without it, doors are solid tiles
+def calc_dist(x, y, angle, map, doors=None):
     dx = math.cos(angle)
     dy = -math.sin(angle)
 
@@ -132,6 +162,13 @@ def calc_dist(x, y, angle, map):
         step_y = 1
         side_dist_y = (map_y + 1 - y) * delta_dist_y
 
+    # Standing in a doorway: the ray might hit the door panel in the starting tile
+    if doors and (map_x, map_y) in doors:
+        hit = door_hit(doors[(map_x, map_y)], x, y, dx, dy, min(side_dist_x, side_dist_y))
+        if hit:
+            dist, side = hit
+            return dist, x + dx * dist, y + dy * dist, side, map_x, map_y
+
     while True:
         if side_dist_x < side_dist_y:
             side_dist_x += delta_dist_x
@@ -142,7 +179,14 @@ def calc_dist(x, y, angle, map):
             map_y += step_y
             side = 1
 
-        if is_wall(map_x, map_y, map):
+        if doors and (map_x, map_y) in doors:
+            # A door tile: the ray only stops if it hits the panel, before leaving the tile
+            # (side_dist_x / side_dist_y are now the distances to this tile's far edges)
+            hit = door_hit(doors[(map_x, map_y)], x, y, dx, dy, min(side_dist_x, side_dist_y))
+            if hit:
+                dist, side = hit
+                return dist, x + dx * dist, y + dy * dist, side, map_x, map_y
+        elif is_wall(map_x, map_y, map):
             break
 
     if side == 0:
@@ -172,10 +216,14 @@ def calc_height(dist):
 
 # Takes a position (x, y) on the map and tells whether it is a wall
 # Anything outside the map counts as a wall, so rays and the player can never leave it
-def is_wall(x,y, map):
+# doors: if given, door tiles don't count as walls (only the door panel itself is solid,
+# which collides() checks separately)
+def is_wall(x,y, map, doors=None):
     ri = int(y); ci = int(x)
     if ri < 0 or ri >= len(map): return True
     if ci < 0 or ci >= len(map[ri]): return True
+    if doors and (ci, ri) in doors:
+        return False
     return map[ri][ci] != 0
 
 
@@ -186,9 +234,18 @@ def wall_type(ci, ri, map):
 
 
 # Treats the player as a square of half-width radius centred on (x, y)
-# Returns True if any corner of that square is inside a wall
-def collides(x, y, map, radius):
-    return (is_wall(x - radius, y - radius, map) or
-            is_wall(x + radius, y - radius, map) or
-            is_wall(x - radius, y + radius, map) or
-            is_wall(x + radius, y + radius, map))
+# Returns True if any corner of that square is inside a wall, or the square touches the
+# closed part of a door panel (so the player can walk right up to a door)
+def collides(x, y, map, radius, doors=None):
+    if (is_wall(x - radius, y - radius, map, doors) or
+            is_wall(x + radius, y - radius, map, doors) or
+            is_wall(x - radius, y + radius, map, doors) or
+            is_wall(x + radius, y + radius, map, doors)):
+        return True
+    if doors:
+        for ty in range(int(y - radius), int(y + radius) + 1):
+            for tx in range(int(x - radius), int(x + radius) + 1):
+                door = doors.get((tx, ty))
+                if door and door.blocks(x, y, radius, door.open):
+                    return True
+    return False

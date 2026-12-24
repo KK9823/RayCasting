@@ -23,8 +23,8 @@ def _make_tiles_surf(map, textures):
     surf = pygame.Surface((len(map[0]) * TILE, len(map) * TILE))
     for ri, row in enumerate(map):
         for ci, val in enumerate(row):
-            if val == 0:
-                color = (10, 10, 10)                    # empty: black
+            if val == 0 or val == helpers.DOOR:
+                color = (10, 10, 10)                    # empty (doors are drawn each frame): black
             else:
                 color = colors.get(val, (80, 80, 80))   # wall: texture colour, grey if no texture
             pygame.draw.rect(surf, color, (ci*TILE, ri*TILE, TILE, TILE))
@@ -54,6 +54,19 @@ def draw_minimap(screen, player):
             (hx * TILE, hy * TILE), # hit position, converted to minimap scale
             1                       # thickness
         )
+
+    # Doors: a line through the middle of the tile, as long as the part that's still closed
+    for door in player.doors.values():
+        closed = 1 - door.open
+        if closed <= 0:
+            continue
+        color = (120, 135, 170)
+        if door.horizontal:
+            y = (door.y + 0.5) * TILE
+            pygame.draw.line(screen, color, ((door.x + door.open) * TILE, y), ((door.x + 1) * TILE - 1, y), 2)
+        else:
+            x = (door.x + 0.5) * TILE
+            pygame.draw.line(screen, color, (x, (door.y + door.open) * TILE), (x, (door.y + 1) * TILE - 1), 2)
 
     # Sprites (barrels) as small yellow-brown dots
     for sx, sy, _ in player.sprites:

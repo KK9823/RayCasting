@@ -8,6 +8,7 @@ Controls:
 - 1-6 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap
 - H - show/hide the list of debug keys
 - left shift - sprint
+- E - open/close the door in front of you
 
 Run Instructions:
 - Download dependencies using "pip install -r requirements.txt"
@@ -38,6 +39,7 @@ Features
 - Minimap coloured by wall texture
 - FPS counter and debug keys to turn each effect on and off
 - Sprites: barrels ("B" in the map) that hide behind walls and block movement
+- Sliding doors ("D" in the map) that close by themselves
 
 
 Wall Textures
@@ -48,3 +50,8 @@ Each wall in the map in config.py is a digit from 1 to 9, which says which textu
 Sprites
 
 A "B" in the map places a barrel in the middle of that tile. Sprites are flat images that always turn to face the camera ("billboards"), which works well for round objects like barrels. The image is assets/sprite_barrel.png (made in code on first run, like the wall textures): it stands for a whole tile from floor to ceiling, so draw the object at the bottom with a transparent background. While drawing the walls, the distance to the wall in every slice is saved (a "depth buffer"); each sprite is then drawn slice by slice, furthest sprite first, skipping slices where a wall is closer, so sprites hide correctly behind walls.
+
+
+Doors
+
+A "D" in the map is a door; it needs walls on both sides of it. The door is a flat panel through the middle of its tile, so it looks set into the wall. When you look at a door within reach, "(E) Open Door" appears; press E to open it: it slides sideways into the wall next to it, and closes by itself 3 seconds after opening (but never while you are standing in the doorway). Only the closed part of the door is solid, so you can walk right up to it, and slip through as soon as the gap is wide enough. When a ray enters a door tile, it checks where it crosses the tile's middle line: if that point is on the part of the door that has already slid away, the ray carries on through the doorway, otherwise it hits the door. The part of the door that has slid into the wall is never drawn, since you can't see inside a wall. The textures are assets/door.png and assets/door_frame.png (the sides of the doorway).

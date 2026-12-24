@@ -24,7 +24,7 @@ fog_density = 0.15      # higher = thicker fog (things fade out closer to the ca
 
 # Map
 # " " = empty, "C" = player start, 1-9 = wall types (each uses assets/wall_<digit>.png),
-# "B" = barrel
+# "B" = barrel, "D" = door (needs walls on both sides of it)
 raw_map = [
     "111111111111111111111111111111111111",
     "111111111111111    111111     111111",
@@ -33,9 +33,9 @@ raw_map = [
     "11111                        1     1",
     "11            222     1111      1111",
     "11 C    1     222     1            1",
-    "11    B       222     1     11     1",
-    "1111111111            1     11     1",
-    "1111111111         B 11     11     1",
+    "11    B       222     D     11     1",
+    "11111D1111            1     11     1",
+    "11111 1111         B 11     11     1",
     "11       1    333    11  11 11 11  1",
     "111           333    11  11111111  1",
     "111111        333   111       B    1",

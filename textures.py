@@ -1,6 +1,7 @@
 # Wall textures and sprite images
 #
 # Each wall type in the map (the digits 1-9) uses the image assets/wall_<digit>.png,
+# doors ("D") use assets/door.png and assets/door_frame.png (the sides of the doorway),
 # and each sprite (e.g. "B" = barrel) uses assets/sprite_<name>.png.
 # If an image doesn't exist yet, a simple one is drawn in code and saved there on startup,
 # so you can open the PNG and replace it with your own art (it won't be overwritten).
@@ -8,6 +9,8 @@
 import os
 import random
 import pygame
+
+import helpers
 
 TEX_SIZE = 64   # textures are TEX_SIZE x TEX_SIZE pixels
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
@@ -71,8 +74,40 @@ def _make_wood(rng):
     return surf
 
 
-# Which drawing function makes the default texture for each wall type
-_GENERATORS = {1: _make_brick, 2: _make_stone, 3: _make_wood}
+# Metal sliding door: blue-grey panel with a dark border, rivets and a handle bar
+def _make_door(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE))
+    for px in range(TEX_SIZE):
+        for py in range(TEX_SIZE):
+            surf.set_at((px, py), _noisy((95, 105, 125), rng, 5))
+    pygame.draw.rect(surf, (55, 60, 75), (0, 0, TEX_SIZE, TEX_SIZE), 4)               # border
+    pygame.draw.rect(surf, (75, 82, 100), (10, 10, TEX_SIZE - 20, TEX_SIZE - 20), 2)  # inner panel
+    for rx in (6, TEX_SIZE - 7):                                                       # rivets
+        for ry in range(8, TEX_SIZE - 4, 12):
+            pygame.draw.circle(surf, (150, 158, 175), (rx, ry), 1)
+    pygame.draw.rect(surf, (45, 48, 58), (TEX_SIZE - 18, 24, 4, 16))                   # handle bar
+    pygame.draw.line(surf, (130, 135, 150), (TEX_SIZE - 18, 24), (TEX_SIZE - 18, 39), 1)
+    return surf
+
+
+# Door frame: the sides of the doorway, plain grey metal with grooves
+def _make_door_frame(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE))
+    for px in range(TEX_SIZE):
+        groove = px % 16 in (0, 1)
+        for py in range(TEX_SIZE):
+            base = (70, 72, 80) if groove else (110, 112, 120)
+            surf.set_at((px, py), _noisy(base, rng, 5))
+    return surf
+
+
+# Texture file for each map value, and the drawing function for its default image.
+# helpers.DOOR is the door itself, helpers.DOOR_FRAME the sides of a doorway.
+_TEXTURE_FILES = {wall_type: f"wall_{wall_type}.png" for wall_type in range(1, 10)}
+_TEXTURE_FILES[helpers.DOOR] = "door.png"
+_TEXTURE_FILES[helpers.DOOR_FRAME] = "door_frame.png"
+_GENERATORS = {1: _make_brick, 2: _make_stone, 3: _make_wood,
+               helpers.DOOR: _make_door, helpers.DOOR_FRAME: _make_door_frame}
 
 
 # Sprite images are TEX_SIZE x TEX_SIZE too: the whole image stands for a 1x1 tile
@@ -112,13 +147,13 @@ def load_textures():
 
     # Create any missing default textures (fixed seed, so they always come out the same)
     for wall_type, make in _GENERATORS.items():
-        path = os.path.join(ASSETS_DIR, f"wall_{wall_type}.png")
+        path = os.path.join(ASSETS_DIR, _TEXTURE_FILES[wall_type])
         if not os.path.exists(path):
             pygame.image.save(make(random.Random(wall_type)), path)
 
     textures = {}
-    for wall_type in range(1, 10):
-        path = os.path.join(ASSETS_DIR, f"wall_{wall_type}.png")
+    for wall_type, filename in _TEXTURE_FILES.items():
+        path = os.path.join(ASSETS_DIR, filename)
         if not os.path.exists(path):
             continue
         image = pygame.image.load(path)
