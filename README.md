@@ -5,7 +5,7 @@ Controls:
 - WASD - movement
 - mouse or arrow keys - move camera (left/right and up/down)
 - Esc - free the mouse cursor (click in the window to lock it again)
-- 1-9 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound, crosshair
+- 0-9 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound, crosshair, lighting
 - H - show/hide the list of debug keys
 - left shift - sprint
 - space - jump
@@ -41,6 +41,7 @@ Features
 - Fog (colour and thickness set by fog_color and fog_density in config.py)
 - Minimap coloured by wall texture
 - FPS counter and debug keys to turn each effect on and off
+- Lamps ("L" in the map) that light up the area around them and cast shadows
 - Sprites: barrels ("B" in the map) that hide behind walls and block movement
 - Sliding doors ("D" in the map) that close by themselves
 - Jumping and crouching (heights and gravity in config.py)
@@ -58,6 +59,15 @@ The usual way to cast a ray is to step it through the map tile by tile until it 
 Jumping and Crouching
 
 Both change the height of the camera (player.eye, from 0 = floor to 1 = ceiling). The horizon is always level with the camera, so from higher up more of each wall is below the horizon and less is above it; the floor also looks further away and the ceiling closer. It is only visual: the map is flat, so you can't jump over barrels or crouch under anything.
+
+
+Lamps and Lighting
+
+An "L" in the map hangs a lamp from the ceiling of that tile (you can walk under it). When the game starts, lighting.py splits every tile into 16x16 patches and casts a ray from each nearby lamp to each patch, to see whether a wall is in the way. The result is a light map: how bright every spot of the map is, including shadows. While playing, lighting something is just a lookup: once per pixel for the floor and ceiling, once per ray for the walls, and once per sprite.
+
+Light and fog are combined as texture x (light x fog factor) + fog colour x (1 - fog factor), where the fog factor is how much of a thing's own colour still gets through at that distance. The first part only needs one brightness number per pixel, so copies of the floor textures at 64 brightness levels are prepared in advance.
+
+Limits: the light map never changes, so doors block light as if they were always closed, and each wall slice is evenly lit from top to bottom. The brightness, reach and colour of the lamps, and how dark the unlit areas are, can be set in config.py.
 
 
 Wall Textures
@@ -89,4 +99,4 @@ The sounds are assets/step_1.wav, step_2.wav, bump.wav, door.wav and ambient.wav
 
 Floor and Ceiling Textures
 
-The floor is flat, so no extra rays are needed: a pixel r rows below the horizon always sees the floor at the same distance (WALL_SCALE x camera height / r tiles), and its column gives the direction. Player position + distance x direction is the spot on the floor that pixel sees, and the fractional part of that spot picks the texture pixel (one texture per map tile). The ceiling works the same way, using the camera's distance below it. Because this is one calculation per pixel instead of per column, it is done with numpy on the whole screen at once, at half resolution, and the fog is prepared in advance as faded copies of the textures. The textures are assets/floor.png and assets/ceiling.png (64x64, or any power of two).
+The floor is flat, so no extra rays are needed: a pixel r rows below the horizon always sees the floor at the same distance (WALL_SCALE x camera height / r tiles), and its column gives the direction. Player position + distance x direction is the spot on the floor that pixel sees, and the fractional part of that spot picks the texture pixel (one texture per map tile). The ceiling works the same way, using the camera's distance below it. Because this is one calculation per pixel instead of per column, it is done with numpy on the whole screen at once, at half resolution, and the brightness levels are prepared in advance as darker copies of the textures. The textures are assets/floor.png and assets/ceiling.png (64x64, or any power of two).

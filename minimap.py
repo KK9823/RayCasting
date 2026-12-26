@@ -67,9 +67,10 @@ def draw_minimap(screen, player):
             x = (door.x + 0.5) * TILE
             pygame.draw.line(screen, color, (x, (door.y + door.open) * TILE), (x, (door.y + 1) * TILE - 1), 2)
 
-    # Sprites (barrels) as small yellow-brown dots
-    for sx, sy, _ in player.sprites:
-        pygame.draw.circle(screen, (230, 170, 60), (sx * TILE, sy * TILE), 2)
+    # Sprites as small dots: lamps pale yellow, anything else (barrels) yellow-brown
+    for sx, sy, name in player.sprites:
+        color = (255, 245, 170) if name == "lamp" else (230, 170, 60)
+        pygame.draw.circle(screen, color, (sx * TILE, sy * TILE), 2)
 
     pygame.draw.circle(screen, (255, 0, 0), (px, py), 3)
 

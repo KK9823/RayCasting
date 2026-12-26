@@ -12,11 +12,6 @@ def fog_factor(d):
     return np.exp(-d * config.fog_density)
 
 
-# Mixes colours (an array with r, g, b as the last axis) with the fog colour, f = fog_factor(distance)
-def apply_fog(rgb, f):
-    return rgb * f + np.array(config.fog_color, dtype=np.float32) * (1 - f)
-
-
 # Packs colours (an array with r, g, b as the last axis, 0-255) into one whole number per pixel,
 # laid out the way the given surface stores them. One number per pixel is much faster to look up
 # and copy than three. alpha: optional array of transparency (0-255), for surfaces that have it
@@ -55,7 +50,9 @@ def make_outlined_text(text, font):
 
 
 # Letters in the map that place a sprite, and which sprite image they use
-SPRITE_LETTERS = {"B": "barrel"}
+SPRITE_LETTERS = {"B": "barrel", "L": "lamp"}
+# Sprites the player can walk through (lamps hang from the ceiling)
+NOT_SOLID = {"lamp"}
 
 # Map value for a door tile ("D" in the map), and the texture key for the sides of a doorway
 DOOR = 10

@@ -1,6 +1,6 @@
 # Debug toggles and on-screen info
 #
-# Number keys 1-9 switch effects on and off, so you can see what each one does.
+# Number keys 0-9 switch effects on and off, so you can see what each one does.
 # The FPS counter is always shown in the top-right; H shows or hides the list of toggles.
 
 import pygame
@@ -18,6 +18,7 @@ _TOGGLES = {
     "head_bob":     (pygame.K_7, "Head bob"),
     "sound":        (pygame.K_8, "Sound"),
     "crosshair":    (pygame.K_9, "Crosshair"),
+    "lighting":     (pygame.K_0, "Lighting"),
 }
 
 # Current state of every toggle, read by the rest of the game, e.g. debug.flags["fog"]

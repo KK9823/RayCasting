@@ -29,6 +29,13 @@ fog_density = 0.15      # higher = thicker fog (things fade out closer to the ca
 # head bob: how far (in pixels) the view moves up and down while walking (more when sprinting)
 head_bob = 6
 
+# lighting (lamps are "L" in the map)
+ambient_light = 0.35        # brightness where no lamp reaches, 0 = black, 1 = fully lit
+lamp_brightness = 0.75      # how much a lamp adds right underneath it
+lamp_radius = 3.5           # how far a lamp's light reaches, in tiles
+lamp_color = (255, 225, 175)    # tint of brightly lit areas
+fog_dimming = 0.4           # the fog is this bright compared to fog_color, so it doesn't glow in the dark
+
 # camera height above the floor, in tiles (0 = floor, 1 = ceiling)
 eye_height = 0.5
 crouch_height = 0.25
@@ -46,19 +53,19 @@ ambient_volume = 0.25   # background hum
 
 # Map
 # " " = empty, "C" = player start, 1-9 = wall types (each uses assets/wall_<digit>.png),
-# "B" = barrel, "D" = door (needs walls on both sides of it)
+# "B" = barrel, "L" = hanging lamp, "D" = door (needs walls on both sides of it)
 raw_map = [
     "111111111111111111111111111111111111",
     "111111111111111    111111     111111",
-    "11111111111   B     111            1",
-    "11111111                    11   B 1",
+    "11111111111   B     111   L        1",
+    "11111111    L       L       11 L B 1",
     "11111                        1     1",
-    "11            222     1111      1111",
+    "11   L        222     1111      1111",
     "11 C    1     222     1            1",
     "11    B       222     D     11     1",
-    "11111D1111            1     11     1",
+    "11111D1111  L         1  L  11  L  1",
     "11111 1111         B 11     11     1",
-    "11       1    333    11  11 11 11  1",
+    "11   L   1    333  L 11  11 11 11  1",
     "111           333    11  11111111  1",
     "111111        333   111       B    1",
     "111111111111111111111111111111111111"

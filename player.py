@@ -7,6 +7,7 @@ import numpy as np
 import config
 import debug
 import helpers
+import lighting
 import raycast
 import sound
 from textures import TEX_SIZE
@@ -27,6 +28,7 @@ class Player:
         self.sprites = sprites or []
         self.doors = doors or {}
         self.caster = raycast.RayCaster(map, self.doors)
+        self.light_map = lighting.LightMap(self.caster, self.sprites)
         self.angle = angle
         self.fov = fov
         # More rays than screen columns can't be drawn (slices would be 0 pixels wide), so cap it
@@ -46,7 +48,7 @@ class Player:
         self.column_ray = np.repeat(np.arange(rays), np.diff(self.slice_x))
 
         # Texture pixels as one array: [wall type][x][y] -> (r, g, b)
-        # Type 0 (and any type with no image) is plain white, which side shading and fog turn grey
+        # Type 0 (and any type with no image) is plain white, which side shading, light and fog turn grey
         self.wall_pixels = np.full((helpers.DOOR_FRAME + 1, TEX_SIZE, TEX_SIZE, 3), 255, dtype=np.float32)
         for wall_type, image in self.textures.items():
             self.wall_pixels[wall_type] = pygame.surfarray.array3d(image)
@@ -193,13 +195,13 @@ class Player:
         else:
             self.bob = 0
 
-    # True if the player can't stand at (x, y): inside a wall, or touching a sprite
+    # True if the player can't stand at (x, y): inside a wall, or touching a solid sprite
     def blocked(self, x, y):
         if helpers.collides(x, y, self.map, self.radius, self.doors):
             return True
         min_dist = self.radius + self.sprite_radius
-        for sx, sy, _ in self.sprites:
-            if (x - sx) ** 2 + (y - sy) ** 2 < min_dist ** 2:
+        for sx, sy, name in self.sprites:
+            if name not in helpers.NOT_SOLID and (x - sx) ** 2 + (y - sy) ** 2 < min_dist ** 2:
                 return True
         return False
 
@@ -261,7 +263,7 @@ class Player:
         if debug.flags["edge_lines"]:
             self.draw_edge_lines(screen, side, tile_x, tile_y, top, bottom, visible)
 
-    # The colours each ray's slice is made of: one column of a texture, with side shading and fog.
+    # The colours each ray's slice is made of: one column of a texture, with side shading, light and fog.
     # Returns packed colours, TEX_SIZE for each ray, one ray after the other
     def slice_colors(self, angles, d, hit_x, hit_y, side, tile_x, tile_y):
         going_right = np.cos(angles) > 0
@@ -295,8 +297,15 @@ class Player:
         # Fog: how much of the wall's own colour is left at this distance (1 = all of it)
         fog = helpers.fog_factor(d) if debug.flags["fog"] else np.ones(self.rays)
 
-        rgb = self.wall_pixels[texture, tex_x] * shade[:, None, None]
-        return helpers.pack_colors(helpers.apply_fog(rgb, fog[:, None, None]), self.screen).ravel()
+        # Light: how bright the map is just in front of the wall (half a patch away from it)
+        gap = 0.5 / lighting.PATCHES
+        light = self.light_map.at(np.where(east_west, hit_x - np.where(going_right, gap, -gap), hit_x),
+                                  np.where(east_west, hit_y, hit_y - np.where(going_down, gap, -gap)))
+
+        lamps_on = debug.flags["lighting"]
+        tint = lighting.light_color(light * fog, lamps_on) * shade[:, None]
+        rgb = self.wall_pixels[texture, tex_x] * tint[:, None, :] + lighting.fog_color(fog, lamps_on)[:, None, :]
+        return helpers.pack_colors(rgb, self.screen).ravel()
 
     # At a corner, draws a black vertical line down the slice;
     # otherwise draws black strips along the top and bottom of the slice (as borders)
@@ -342,10 +351,13 @@ class Player:
                 size = helpers.WALL_SCALE / (depth[i] if debug.flags["fisheye_fix"] else dist[i])
                 # Same projection as the walls: centre of the screen + sideways offset scaled by distance
                 screen_x = config.width / 2 + lateral[i] / depth[i] * helpers.WALL_SCALE
-                self.draw_sprite(self.sprites[i][2], depth[i], size, screen_x - size / 2)
+                x, y, name = self.sprites[i]
+                light = 1.0 if name == "lamp" else self.light_map.at(x, y)      # lamps glow by themselves
+                self.draw_sprite(name, depth[i], size, screen_x - size / 2, light)
 
     # Draws one sprite, size pixels wide and tall, with its left edge at screen column left
-    def draw_sprite(self, name, depth, size, left):
+    # light: how brightly lit it is, 0 to 1
+    def draw_sprite(self, name, depth, size, left, light):
         if name not in self.sprite_pixels:
             return
         rgb, alpha = self.sprite_pixels[name]
@@ -373,7 +385,9 @@ class Player:
         x0, x1 = columns[0], columns[-1] + 1
         image = pygame.Surface((int(x1 - x0), y1 - y0), pygame.SRCALPHA, 32)
         fog = helpers.fog_factor(depth) if debug.flags["fog"] else 1.0
-        colors = helpers.pack_colors(helpers.apply_fog(rgb, fog), image, alpha).T   # now [y, x]
+        lamps_on = debug.flags["lighting"]
+        rgb = rgb * lighting.light_color(light * fog, lamps_on) + lighting.fog_color(fog, lamps_on)
+        colors = helpers.pack_colors(rgb, image, alpha).T   # now [y, x]
         rays = self.column_ray[x0:x1]
         pixels = colors[tex_y].take(np.clip(tex_x[rays], 0, TEX_SIZE - 1), axis=1)
         pixels[:, ~shown[rays]] = 0

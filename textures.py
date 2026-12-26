@@ -168,7 +168,22 @@ def _make_barrel(rng):
     return surf
 
 
-_SPRITE_GENERATORS = {"barrel": _make_barrel}
+# Hanging lamp: a short chain from the ceiling, a metal shade and a glowing bulb
+def _make_lamp(rng):
+    surf = pygame.Surface((TEX_SIZE, TEX_SIZE), pygame.SRCALPHA)
+    mid = TEX_SIZE // 2
+    pygame.draw.rect(surf, (60, 60, 68), (mid - 1, 0, 2, 7))                    # chain
+    pygame.draw.ellipse(surf, (255, 235, 150), (mid - 5, 10, 10, 8))            # bulb
+    pygame.draw.ellipse(surf, (255, 252, 225), (mid - 3, 11, 6, 6))             # its bright middle
+    for row in range(7):                                                        # shade, wider at the bottom
+        half = 3 + row
+        shine = rng.randint(-4, 4)
+        pygame.draw.line(surf, (85 + shine, 90 + shine, 100 + shine), (mid - half, 6 + row), (mid + half - 1, 6 + row))
+    pygame.draw.line(surf, (255, 225, 140), (mid - 9, 13), (mid + 8, 13))       # light catching the rim
+    return surf
+
+
+_SPRITE_GENERATORS = {"barrel": _make_barrel, "lamp": _make_lamp}
 
 
 # Makes sure every default texture exists in assets/, then loads all wall textures.

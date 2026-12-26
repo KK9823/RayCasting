@@ -57,7 +57,7 @@ while True:
         # Space jumps (holding left ctrl to crouch is handled in player.move)
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
             player.jump()
-        # Debug keys: 1-9 toggle effects, H shows the list
+        # Debug keys: 0-9 toggle effects, H shows the list
         elif event.type == pygame.KEYDOWN:
             debug.handle_key(event.key)
         elif event.type == pygame.MOUSEBUTTONDOWN and not mouse_locked:
