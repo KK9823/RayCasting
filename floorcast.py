@@ -58,7 +58,7 @@ class FloorCaster:
         self.surface = pygame.Surface((self.w, self.h))
 
     def draw(self, screen, player):
-        # Rows below the horizon are floor, rows above are ceiling (the horizon moves with the head bob)
+        # Rows below the horizon are floor, rows above are ceiling (the horizon moves with the head bob and looking up/down)
         r = self.row_centres - player.horizon
         is_floor = r > 0
         dist = helpers.WALL_SCALE / (2 * np.maximum(np.abs(r), 0.5))     # distance for each row

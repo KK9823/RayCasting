@@ -3,7 +3,7 @@ Uses Pygame for rendering.
 
 Controls:
 - WASD - movement
-- mouse or left and right arrow keys - move camera
+- mouse or arrow keys - move camera (left/right and up/down)
 - Esc - free the mouse cursor (click in the window to lock it again)
 - 1-8 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound
 - H - show/hide the list of debug keys
@@ -32,7 +32,7 @@ Features
 - Wall Edge Highlights
 - Minimap
 - Floor and Ceiling
-- Mouse Look
+- Mouse Look, including up and down (limit set by max_look in config.py)
 - Side Shading (east/west walls are darker, set by side_shade in config.py)
 - Wall Textures
 - Textured floor and ceiling (floor casting with numpy)
@@ -48,6 +48,13 @@ Features
 Wall Textures
 
 Each wall in the map in config.py is a digit from 1 to 9, which says which texture it uses: 1 = brick, 2 = stone, 3 = wood. Each wall type uses the image assets/wall_<digit>.png. The first time you run the game, the default textures are drawn in code and saved there. To use your own art, replace one of those PNGs, or add a new one (e.g. assets/wall_4.png) and use that digit in the map. Images are scaled to 64x64. Wall types with no image are drawn in plain grey.
+
+
+Looking Up and Down
+
+Looking up or down slides the whole picture down or up by moving the horizon, instead of really tilting the camera. This trick is called "y-shearing" and was used in games like Duke Nukem 3D. Walls stay perfectly vertical, so each ray still draws one vertical slice and nothing about the ray casting changes. The downside is that the picture gets more stretched the further you look up or down, because a real camera would tilt instead of slide.
+
+max_look in config.py sets how far the horizon can move, in pixels. The default of 400 is about 21 degrees at the default screen size and field of view. Higher values let you look further, but the stretching becomes more noticeable, and by about 600 (30 degrees) you mostly see only floor or ceiling unless you are near a wall. Looking straight up or down is not possible with this method, however high max_look is, because it would need an infinite shift.
 
 
 Sprites

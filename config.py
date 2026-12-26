@@ -18,6 +18,10 @@ side_shade = 0.75
 # mouse look: radians turned per pixel of mouse movement
 mouse_sens = 0.003
 
+# looking up/down: the furthest the view can slide up or down, in pixels
+# higher lets you look further, but the picture gets more stretched (400 is about 21 degrees)
+max_look = 400
+
 # fog: distant walls, floor and ceiling fade into this colour
 fog_color = (90, 100, 115)
 fog_density = 0.15      # higher = thicker fog (things fade out closer to the camera)

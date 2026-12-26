@@ -21,10 +21,12 @@ def fog_mix(brightness, f):
 # With fog, each band is coloured by how far away that part of the floor/ceiling is, using the
 # same fog as the walls, so the floor matches the bottom of the walls standing on it.
 # Without fog, they are one flat colour.
+# The bands start max_look pixels beyond the edge of the screen, so there is still something
+# to show when looking all the way up or down.
 def make_surfs_and_rects(reverse=False, fog=True):
     max_brightness = 200
     shrink = 0.95       # each band is this much thinner than the previous one (closer to the horizon)
-    horizon = config.height / 2
+    horizon = config.height / 2 + config.max_look    # measured from where the bands start
 
     res = []
     h = config.height / 40  # height of the first (closest) band, kept as a float so shrink works
@@ -45,9 +47,9 @@ def make_surfs_and_rects(reverse=False, fog=True):
                 surf.fill((max_brightness,) * 3)
 
             if not reverse:
-                rect = surf.get_rect(topleft=(0, top))
+                rect = surf.get_rect(topleft=(0, top - config.max_look))
             else:
-                rect = surf.get_rect(bottomleft=(0, config.height - top))
+                rect = surf.get_rect(bottomleft=(0, config.height + config.max_look - top))
             res.append((surf, rect))
 
         cur += h
@@ -57,15 +59,15 @@ def make_surfs_and_rects(reverse=False, fog=True):
 
 
 # Takes in a list of tuples of surfaces and rectangles and draws them on the screen
-# dy moves them all down by that many pixels (for the head bob)
+# dy moves them all down by that many pixels (for the head bob and looking up/down)
 def draw_surfs_and_rects(screen, lst, dy=0):
     for surf, rect in lst:
         screen.blit(surf, rect.move(0, dy))
 
 
-# Draws the ceiling and floor bands, moved down by dy pixels (head bob). Moving them leaves a
-# thin strip uncovered at the top or bottom of the screen, so first fill each half with the
-# colour of its outermost band.
+# Draws the ceiling and floor bands, moved down by dy pixels (head bob and looking up/down).
+# At the furthest look, the head bob can leave a thin strip uncovered at the edge of the screen,
+# so first fill each half with the colour of its outermost band.
 def draw_floor_ceiling(screen, ceiling, floor, dy=0):
     horizon = config.height // 2 + dy
     screen.fill(ceiling[0][0].get_at((0, 0)), (0, 0, config.width, horizon))

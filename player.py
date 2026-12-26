@@ -45,7 +45,8 @@ class Player:
         self.step_phase = 0.0   # goes up as the player walks; one step every pi
         self.bob_amount = 0.0   # 0..1, eases in when walking and out when stopping
         self.bob = 0            # how many pixels the view is moved down this frame
-        self.horizon = config.height / 2    # screen row of the horizon (moves with the bob)
+        self.look = 0.0         # looking up/down: pixels the view is moved down (positive = looking up)
+        self.horizon = config.height / 2    # screen row of the horizon (moves with the bob and look)
         self.was_blocked = False            # walked into something last frame (for the bump sound)
         self.bump_cooldown = 0.0
 
@@ -58,8 +59,8 @@ class Player:
         self.ray_offsets = [math.atan(half_width * (1 - 2 * (i + 0.5) / rays)) for i in range(rays)]
 
     # dt is the time since the last frame in seconds, so movement speed doesn't depend on framerate
-    # mouse_dx is how many pixels the mouse moved sideways since the last frame
-    def move(self, dt, mouse_dx=0):
+    # mouse_dx, mouse_dy: how many pixels the mouse moved right and down since the last frame
+    def move(self, dt, mouse_dx=0, mouse_dy=0):
         self.angle %= 2 * math.pi
         self.bump_cooldown = max(0.0, self.bump_cooldown - dt)
         keys = pygame.key.get_pressed()
@@ -99,6 +100,20 @@ class Player:
         # Not multiplied by dt: the mouse movement already is the amount to turn
         self.angle -= mouse_dx * config.mouse_sens
 
+        # Looking up/down slides the whole picture instead of really tilting the camera
+        # ("y-shearing"), so walls stay vertical. WALL_SCALE turns radians into pixels (at the
+        # middle of the screen), so it feels as fast as turning left/right.
+        look = (keys[pygame.K_UP] - keys[pygame.K_DOWN]) * self.camera_sens * dt
+        look -= mouse_dy * config.mouse_sens    # moving the mouse down (positive) looks down
+        self.look += look * helpers.WALL_SCALE
+        self.look = max(-config.max_look, min(config.max_look, self.look))
+
+        self.horizon = config.height / 2 + self.view_shift()
+
+    # How many whole pixels the picture is moved down this frame (head bob + looking up/down)
+    def view_shift(self):
+        return self.bob + round(self.look)
+
     # Bump sound when walking straight into something (not when sliding along a wall),
     # only once per bump and not more than every 0.4 seconds
     def check_bump(self, speed, moved):
@@ -128,7 +143,6 @@ class Player:
             self.bob = round(shape * config.head_bob * self.bob_amount)
         else:
             self.bob = 0
-        self.horizon = config.height / 2 + self.bob
 
     # True if the player can't stand at (x, y): inside a wall, or touching a sprite
     def blocked(self, x, y):
@@ -177,11 +191,18 @@ class Player:
             f = helpers.fog_factor(d) if debug.flags["fog"] else 1.0
 
             # Whole-pixel rows: the wall covers rows top .. bottom (inclusive), centred on the
-            # horizon (which moves with the head bob), cut off at the edges of the screen
+            # horizon (which moves with the head bob and looking up/down), cut off at the edges of the screen
             wall_top = math.floor(self.horizon - full_h / 2)
             top = max(0, wall_top)
             bottom = min(config.height, wall_top + full_h) - 1
             h = bottom - top + 1
+            if h <= 0:
+                # Completely above or below the screen (looking far up/down): nothing to draw,
+                # but remember this slice so the next one can still tell if it's a corner
+                prev_side = side
+                prev_tile = (tile_x, tile_y)
+                prev_door = (tile_x, tile_y) in self.doors
+                continue
             rect = (x0, top, slice_w, h)
 
             # Which texture: the wall's own, a door's, or the door frame if this wall face
@@ -346,6 +367,6 @@ class Player:
         self.draw_walls()
         self.draw_sprites()
 
-    def update(self, dt, mouse_dx=0):
-        self.move(dt, mouse_dx)
+    def update(self, dt, mouse_dx=0, mouse_dy=0):
+        self.move(dt, mouse_dx, mouse_dy)
         self.draw()

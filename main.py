@@ -75,21 +75,21 @@ while True:
         elif event.type == pygame.WINDOWFOCUSLOST:
             mouse_locked = set_mouse_locked(False)
 
-    mouse_dx = pygame.mouse.get_rel()[0] if mouse_locked else 0
+    mouse_dx, mouse_dy = pygame.mouse.get_rel() if mouse_locked else (0, 0)
 
     # Sound starts/stops if it was toggled (debug key 8)
     sound.update()
 
     # Doors slide open/closed, then the player moves (which also works out the head bob)
     doors.update(map_doors, dt, player)
-    player.move(dt, mouse_dx)
+    player.move(dt, mouse_dx, mouse_dy)
 
-    # Draw ceiling and floor (moved with the head bob): textured, or plain bands when
+    # Draw ceiling and floor (moved with the head bob and looking up/down): textured, or plain bands when
     # textures are off (debug key 1). Then the walls and sprites on top.
     if floor_caster and debug.flags["textures"]:
         floor_caster.draw(screen, player)
     else:
-        helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.bob)
+        helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.view_shift())
     player.draw()
     if debug.flags["minimap"]:
         minimap.draw_minimap(screen, player)
