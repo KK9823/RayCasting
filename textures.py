@@ -172,7 +172,7 @@ _SPRITE_GENERATORS = {"barrel": _make_barrel}
 
 
 # Makes sure every default texture exists in assets/, then loads all wall textures.
-# Returns {wall type: list of 1-pixel-wide column surfaces}. Must be called after pygame.init().
+# Returns {wall type: Surface}, each TEX_SIZE x TEX_SIZE. Must be called after pygame.init().
 def load_textures():
     os.makedirs(ASSETS_DIR, exist_ok=True)
 
@@ -190,10 +190,7 @@ def load_textures():
         image = pygame.image.load(path)
         if image.get_size() != (TEX_SIZE, TEX_SIZE):
             image = pygame.transform.scale(image, (TEX_SIZE, TEX_SIZE))
-        if pygame.display.get_surface() is not None:
-            image = image.convert()  # same pixel format as the screen, so drawing is faster
-        # Cut the image into columns once, so drawing a wall slice doesn't have to
-        textures[wall_type] = [image.subsurface((x, 0, 1, TEX_SIZE)) for x in range(TEX_SIZE)]
+        textures[wall_type] = image
     return textures
 
 
@@ -214,7 +211,7 @@ def load_floor_ceiling():
 
 
 # Same idea for sprites: makes sure assets/sprite_<name>.png exists, then loads it.
-# Returns {name: list of 1-pixel-wide column surfaces}, keeping the transparency.
+# Returns {name: Surface}, keeping the transparency.
 def load_sprites():
     os.makedirs(ASSETS_DIR, exist_ok=True)
     sprites = {}
@@ -227,6 +224,6 @@ def load_sprites():
         if image.get_size() != (TEX_SIZE, TEX_SIZE):
             image = pygame.transform.scale(image, (TEX_SIZE, TEX_SIZE))
         if pygame.display.get_surface() is not None:
-            image = image.convert_alpha()   # like convert(), but keeps the transparent background
-        sprites[name] = [image.subsurface((x, 0, 1, TEX_SIZE)) for x in range(TEX_SIZE)]
+            image = image.convert_alpha()   # makes sure it has transparency, even if the PNG doesn't
+        sprites[name] = image
     return sprites

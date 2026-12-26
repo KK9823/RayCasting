@@ -29,6 +29,17 @@ fog_density = 0.15      # higher = thicker fog (things fade out closer to the ca
 # head bob: how far (in pixels) the view moves up and down while walking (more when sprinting)
 head_bob = 6
 
+# camera height above the floor, in tiles (0 = floor, 1 = ceiling)
+eye_height = 0.5
+crouch_height = 0.25
+# jumping: how high (in tiles) and how fast the player falls back down (tiles per second squared)
+# keep eye_height + jump_height below 1, or the player's head would go through the ceiling
+jump_height = 0.3
+gravity = 6
+
+# crosshair: length of each arm in pixels
+crosshair_size = 7
+
 # sound volumes, 0 to 1
 sound_volume = 0.6      # footsteps, doors, bumps
 ambient_volume = 0.25   # background hum

@@ -4,18 +4,12 @@ from sys import exit
 import config
 import debug
 import doors
+import floorcast
 from player import Player
 import helpers
 import minimap
 import sound
 import textures
-
-# Textured floor and ceiling need numpy; without it the plain fog bands are used instead
-try:
-    import floorcast
-except ImportError:
-    floorcast = None
-    print("numpy not found: floor and ceiling won't be textured (pip install numpy)")
 
 pygame.init()
 
@@ -24,10 +18,6 @@ screen = pygame.display.set_mode((config.width, config.height))
 clock = pygame.time.Clock()
 sound.init()    # creates assets/*.wav the first time
 
-# Create surfaces and rectangles for floor and ceiling, with and without fog (debug key 5)
-ceiling = {fog: helpers.make_surfs_and_rects(False, fog) for fog in (True, False)}
-floor = {fog: helpers.make_surfs_and_rects(True, fog) for fog in (True, False)}
-
 # Process the map and create player object
 map, player_pos, sprites = helpers.process_map(config.raw_map)
 px, py = player_pos
@@ -35,10 +25,8 @@ px += 0.5; py += 0.5                #put the player in the middle of the tile
 wall_textures = textures.load_textures()    # creates assets/wall_*.png the first time
 sprite_images = textures.load_sprites()     # creates assets/sprite_*.png the first time
 map_doors = doors.find_doors(map)
-floor_caster = None
-if floorcast:
-    flat = textures.load_floor_ceiling()    # creates assets/floor.png and ceiling.png the first time
-    floor_caster = floorcast.FloorCaster(flat["floor"], flat["ceiling"])
+flat = textures.load_floor_ceiling()    # creates assets/floor.png and ceiling.png the first time
+floor_caster = floorcast.FloorCaster(flat["floor"], flat["ceiling"])
 player = Player(px, py, screen, map, 0, config.fov, config.rays, wall_textures, sprites, sprite_images, map_doors)
 
 
@@ -66,7 +54,10 @@ while True:
         # E opens or closes the door in front of the player
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_e:
             doors.interact(map_doors, player)
-        # Debug keys: 1-6 toggle effects, H shows the list
+        # Space jumps (holding left ctrl to crouch is handled in player.move)
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+            player.jump()
+        # Debug keys: 1-9 toggle effects, H shows the list
         elif event.type == pygame.KEYDOWN:
             debug.handle_key(event.key)
         elif event.type == pygame.MOUSEBUTTONDOWN and not mouse_locked:
@@ -84,15 +75,14 @@ while True:
     doors.update(map_doors, dt, player)
     player.move(dt, mouse_dx, mouse_dy)
 
-    # Draw ceiling and floor (moved with the head bob and looking up/down): textured, or plain bands when
-    # textures are off (debug key 1). Then the walls and sprites on top.
-    if floor_caster and debug.flags["textures"]:
-        floor_caster.draw(screen, player)
-    else:
-        helpers.draw_floor_ceiling(screen, ceiling[debug.flags["fog"]], floor[debug.flags["fog"]], player.view_shift())
+    # Draw ceiling and floor, then the walls and sprites on top
+    floor_caster.draw(screen, player)
     player.draw()
     if debug.flags["minimap"]:
         minimap.draw_minimap(screen, player)
+
+    if debug.flags["crosshair"]:
+        helpers.draw_crosshair(screen)
 
     # "(E) Open Door" when looking at a door within reach
     doors.draw_prompt(screen, map_doors, player)

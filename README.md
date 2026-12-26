@@ -5,9 +5,11 @@ Controls:
 - WASD - movement
 - mouse or arrow keys - move camera (left/right and up/down)
 - Esc - free the mouse cursor (click in the window to lock it again)
-- 1-8 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound
+- 1-9 - turn effects on/off: textures, side shading, edge lines, fisheye correction, fog, minimap, head bob, sound, crosshair
 - H - show/hide the list of debug keys
 - left shift - sprint
+- space - jump
+- left ctrl (hold) - crouch (slower, and no sprinting)
 - E - open/close the door in front of you
 
 Run Instructions:
@@ -41,8 +43,21 @@ Features
 - FPS counter and debug keys to turn each effect on and off
 - Sprites: barrels ("B" in the map) that hide behind walls and block movement
 - Sliding doors ("D" in the map) that close by themselves
+- Jumping and crouching (heights and gravity in config.py)
+- Crosshair (crosshair_size in config.py)
+- Ray casting and drawing done with numpy
 - Head bob while walking (head_bob in config.py)
 - Sounds: footsteps, doors (quieter further away, and from the left or right), bumping into walls, background hum
+
+
+Ray Casting with Numpy
+
+The usual way to cast a ray is to step it through the map tile by tile until it reaches a wall, but a Python loop doing that for 600 rays every frame is slow. Walls only ever lie along the grid lines of the map, so raycast.py instead works out where every ray crosses every grid line, ignores the crossings that don't lead into a wall, and keeps the closest one. That is more arithmetic, but numpy does it on whole arrays at once, so it is much faster. The walls, sprites, floor and ceiling are drawn the same way: numpy works out which texture pixel each screen pixel shows, all in one go. Things there is only one of, like the player's movement, are still plain Python, because numpy is slower for single numbers.
+
+
+Jumping and Crouching
+
+Both change the height of the camera (player.eye, from 0 = floor to 1 = ceiling). The horizon is always level with the camera, so from higher up more of each wall is below the horizon and less is above it; the floor also looks further away and the ceiling closer. It is only visual: the map is flat, so you can't jump over barrels or crouch under anything.
 
 
 Wall Textures
@@ -64,7 +79,7 @@ A "B" in the map places a barrel in the middle of that tile. Sprites are flat im
 
 Doors
 
-A "D" in the map is a door; it needs walls on both sides of it. The door is a flat panel through the middle of its tile, so it looks set into the wall. When you look at a door within reach, "(E) Open Door" appears; press E to open it: it slides sideways into the wall next to it, and closes by itself 3 seconds after opening (but never while you are standing in the doorway). Only the closed part of the door is solid, so you can walk right up to it, and slip through as soon as the gap is wide enough. When a ray enters a door tile, it checks where it crosses the tile's middle line: if that point is on the part of the door that has already slid away, the ray carries on through the doorway, otherwise it hits the door. The part of the door that has slid into the wall is never drawn, since you can't see inside a wall. The textures are assets/door.png and assets/door_frame.png (the sides of the doorway).
+A "D" in the map is a door; it needs walls on both sides of it. The door is a flat panel through the middle of its tile, so it looks set into the wall. When you look at a door within reach, "(E) Open Door" appears; press E to open it: it slides sideways into the wall next to it, and closes by itself 3 seconds after opening (but never while you are standing in the doorway). Only the closed part of the door is solid, so you can walk right up to it, and slip through as soon as the gap is wide enough. For each ray, the game checks where it crosses the middle line of the door's tile: if that point is on the part of the door that has already slid away, the ray carries on through the doorway, otherwise it hits the door. The part of the door that has slid into the wall is never drawn, since you can't see inside a wall. The textures are assets/door.png and assets/door_frame.png (the sides of the doorway).
 
 
 Sounds
@@ -74,4 +89,4 @@ The sounds are assets/step_1.wav, step_2.wav, bump.wav, door.wav and ambient.wav
 
 Floor and Ceiling Textures
 
-The floor is flat, so no extra rays are needed: a pixel r rows below the horizon always sees the floor at the same distance (WALL_SCALE / 2r tiles, because the camera is half a tile above the floor), and its column gives the direction. Player position + distance x direction is the spot on the floor that pixel sees, and the fractional part of that spot picks the texture pixel (one texture per map tile). The ceiling is the same distance above the horizon, so it reuses all of it. Because this is one calculation per pixel instead of per column, it is done with numpy on the whole screen at once, at half resolution, and the fog is prepared in advance as faded copies of the textures. The textures are assets/floor.png and assets/ceiling.png (64x64, or any power of two). Without numpy, the game uses the plain fading floor and ceiling.
+The floor is flat, so no extra rays are needed: a pixel r rows below the horizon always sees the floor at the same distance (WALL_SCALE x camera height / r tiles), and its column gives the direction. Player position + distance x direction is the spot on the floor that pixel sees, and the fractional part of that spot picks the texture pixel (one texture per map tile). The ceiling works the same way, using the camera's distance below it. Because this is one calculation per pixel instead of per column, it is done with numpy on the whole screen at once, at half resolution, and the fog is prepared in advance as faded copies of the textures. The textures are assets/floor.png and assets/ceiling.png (64x64, or any power of two).

@@ -16,8 +16,7 @@ _label_surf = None
 # the 3D view (and custom textures get a matching colour automatically).
 def _make_tiles_surf(map, textures):
     colors = {}
-    for wall_type, columns in textures.items():
-        image = columns[0].get_parent()     # the columns are cut from the full texture image
+    for wall_type, image in textures.items():
         colors[wall_type] = pygame.transform.average_color(image)[:3]
 
     surf = pygame.Surface((len(map[0]) * TILE, len(map) * TILE))
@@ -46,7 +45,7 @@ def draw_minimap(screen, player):
     py = player.y * TILE
 
     # Draw rays, reusing the hit points the player already worked out when drawing the walls
-    for hx, hy in player.hits:
+    for hx, hy in player.hits.tolist():
         pygame.draw.line(
             screen,
             (0, 255, 0),            # ray color (green)
